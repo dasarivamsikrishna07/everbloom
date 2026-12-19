@@ -6,6 +6,12 @@ the cut-outs derived from CC BY-SA photos are shared under the same licence. Tha
 
 | Used as | Original file | Licence | Author |
 |---|---|---|---|
+| cornflower | [2014-07-29 glavinec 007.JPG](https://commons.wikimedia.org/wiki/File:2014-07-29_glavinec_007.JPG) | CC BY-SA 4.0 | Pinky sl |
+| cornflower | [20140428Centaurea cyanus1.jpg](https://commons.wikimedia.org/wiki/File:20140428Centaurea_cyanus1.jpg) | CC0 | AnRo0002 |
+| cornflower | [20140517Centaurea cyanus1.jpg](https://commons.wikimedia.org/wiki/File:20140517Centaurea_cyanus1.jpg) | CC0 | AnRo0002 |
+| cornflower | [20150515Centaurea cyanus1.jpg](https://commons.wikimedia.org/wiki/File:20150515Centaurea_cyanus1.jpg) | CC0 | AnRo0002 |
+| cornflower | [20150604Centaurea cyanus2.jpg](https://commons.wikimedia.org/wiki/File:20150604Centaurea_cyanus2.jpg) | CC0 | AnRo0002 |
+| cornflower | [20171013Centaurea cyanus.jpg](https://commons.wikimedia.org/wiki/File:20171013Centaurea_cyanus.jpg) | CC0 | AnRo0002 |
 | cosmos | [2010-365-240 Hitchhiker (4936416577).jpg](https://commons.wikimedia.org/wiki/File:2010-365-240_Hitchhiker_(4936416577).jpg) | CC BY 2.0 | cogdogblog |
 | cosmos | [2010-365-284 Alive (5073845367).jpg](https://commons.wikimedia.org/wiki/File:2010-365-284_Alive_(5073845367).jpg) | CC BY 2.0 | cogdogblog |
 | cosmos | [Cosmos bipinnatus 2026 G1.jpg](https://commons.wikimedia.org/wiki/File:Cosmos_bipinnatus_2026_G1.jpg) | CC BY 4.0 | George Chernilevsky |
