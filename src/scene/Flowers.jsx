@@ -1,78 +1,97 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import {
-  Color, CylinderGeometry, DataTexture, DoubleSide, FloatType, IcosahedronGeometry,
+  CircleGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, FloatType, IcosahedronGeometry,
   InstancedBufferAttribute, InstancedBufferGeometry, NearestFilter, PlaneGeometry, RGBAFormat,
   ShaderMaterial, Vector3,
 } from 'three';
 import { SPECIES, LEAF } from '../lib/species.js';
 import { heightAt, WORLD } from '../lib/terrain.js';
-import { fbm } from '../lib/noise.js';
 import { clamp, lerp, mulberry32, smoothstep } from '../lib/random.js';
 import { env, U } from '../state/env.js';
 import { GROW_MS, useStore } from '../state/store.js';
-import { FLOWER_DATA, LIGHT, OUTPUT, WIND } from '../shaders/chunks.js';
+import { CLOUD_SHADOW, FLOWER_DATA, LIGHT, OUTPUT, WIND } from '../shaders/chunks.js';
 import { audio } from '../audio/engine.js';
 
 const DATA_W = 64;
+const GOLDEN = Math.PI * (3 - Math.sqrt(5)); // 137.5°
+const KIND = { petal: 0, leaf: 1, bud: 2 };
 
 // ── Shaders ────────────────────────────────────────────────────────────────────────────────
 
-// Where on the (wind-bent) stem a point at fraction `s` of the height sits.
 const STEM = /* glsl */ `
+uniform vec3 uSunDir;
 vec3 stemPoint(vec3 base, float stemH, float phase, float s) {
   return base + vec3(0.0, stemH * s, 0.0) + windOffset(base, phase) * stemH * s * s;
 }
 float grownStem(float g) { return g <= 0.0 ? 0.0 : mix(0.06, 1.0, smoothstep(0.0, 0.6, g)); }
+vec3 rotAxis(vec3 p, vec3 k, float a) {
+  float c = cos(a), s = sin(a);
+  return p * c + cross(k, p) * s + k * dot(k, p) * (1.0 - c);
+}
+// Which way a head nods: its own direction, or toward the sun for sunflowers (east at night).
+vec3 nodAxis(float seed, float faceSun) {
+  vec2 d = vec2(cos(seed), sin(seed));
+  if (faceSun > 0.5) {
+    float up = smoothstep(-0.05, 0.12, uSunDir.y);
+    vec2 sun = length(uSunDir.xz) > 1e-3 ? normalize(uSunDir.xz) : vec2(1.0, 0.0);
+    d = normalize(mix(vec2(1.0, 0.0), sun, up) + 1e-4);
+  }
+  return normalize(cross(vec3(0.0, 1.0, 0.0), vec3(d.x, 0.0, d.y)));
+}
 `;
 
 const petalVert = /* glsl */ `
 attribute float aFlower;
 attribute vec3 aBase;
-attribute vec4 aMeta;   // stemH, phase, scale, tiltSeed
-attribute vec3 aSlot;   // yaw around the head, layer, anchor (1 = head, <1 = leaf on the stem)
+attribute vec4 aMeta;   // stemH, phase, scale, nod seed
+attribute vec4 aSlot;   // yaw, ring, anchor on stem (0..1), kind (0 petal, 1 leaf, 2 bud)
 attribute vec4 aShape;  // length, width, cup, curl
-attribute vec3 aOpen;   // closed angle, open angle, width power
+attribute vec4 aOpen;   // closed angle, open angle, width power, roll
+attribute vec3 aLayer;  // shrink per ring, tighten per ring, nod angle
 attribute vec3 aColA;
 attribute vec3 aColB;
-attribute vec2 aStyle;  // pattern, glow
+attribute vec4 aStyle;  // pattern, glow, faces sun, ruffle
 varying vec2 vUv;
 varying vec3 vColA;
 varying vec3 vColB;
 varying vec3 vN;
 varying vec3 vW;
-varying vec2 vStyle;
+varying vec3 vStyle;
 varying float vOpen;
 varying float vBrush;
-varying float vLeaf;
+varying float vKind;
+varying float vRing;
 ${WIND}
 ${FLOWER_DATA}
 ${STEM}
 vec3 rotY(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c); }
-vec3 rotX(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x, p.y * c - p.z * s, p.y * s + p.z * c); }
-vec3 rotZ(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x * c - p.y * s, p.x * s + p.y * c, p.z); }
 
 void main() {
   vec4 fd = flowerData(aFlower);
-  float open = fd.r;
   float g = fd.g;
-  float isLeaf = step(aSlot.z, 0.99);
+  float kind = aSlot.w;
+  float isHead = 1.0 - step(0.5, kind);
   float stemH = aMeta.x * grownStem(g);
   vec3 anchor = stemPoint(aBase, stemH, aMeta.y, aSlot.z);
-  float grow = mix(smoothstep(0.3, 0.75, g), smoothstep(0.08, 0.5, g), isLeaf) * aMeta.z;
+  float growHead = smoothstep(0.3, 0.75, g);
+  float growLeaf = smoothstep(0.06, 0.45, g);
+  float growBud = smoothstep(0.35, 0.8, g);
+  float grow = (kind < 0.5 ? growHead : kind < 1.5 ? growLeaf : growBud) * aMeta.z;
 
-  float layer = aSlot.y;
-  float lScale = 1.0 - layer * 0.2;
-  float o = clamp(open * (1.0 - layer * 0.28), 0.0, 1.0);
-  float theta0 = mix(aOpen.x, aOpen.y, o) + layer * -0.05;
-  float curl = aShape.w * mix(mix(0.25, 1.0, o), 1.0, isLeaf);
+  float ring = aSlot.y;
+  float lScale = max(1.0 - ring * aLayer.x, 0.3);
+  float open = mix(1.0, fd.r, isHead);
+  float o = clamp(open * max(1.0 - ring * aLayer.y, 0.0), 0.0, 1.0);
+  float theta0 = mix(aOpen.x, aOpen.y, o);
+  float curl = aShape.w * mix(mix(0.25, 1.0, o), 1.0, 1.0 - isHead);
 
   float u = uv.x - 0.5;
   float v = uv.y;
   float len = aShape.x * lScale;
   float w = aShape.y * lScale * sqrt(max(sin(3.14159265 * pow(v, aOpen.z)), 0.0));
 
-  // Integrate a petal whose angle from vertical grows linearly along its length.
+  // A petal whose angle from vertical grows linearly along its length, integrated exactly.
   float th = theta0 + curl * v;
   float yL;
   float zL;
@@ -83,20 +102,26 @@ void main() {
     yL = (sin(theta0 + curl * v) - sin(theta0)) / curl;
     zL = (cos(theta0) - cos(theta0 + curl * v)) / curl;
   }
-  float r0 = mix(0.012, 0.004, isLeaf);
+  float r0 = kind < 0.5 ? 0.011 * (1.0 - ring * 0.18) : (kind < 1.5 ? 0.004 : 0.006);
   vec3 N = vec3(0.0, -sin(th), cos(th));
   vec3 p = vec3(u * w, yL * len, zL * len + r0);
   float cup = aShape.z;
-  p -= N * (u * u * 4.0 * cup * w);
-  vec3 n = normalize(N + vec3(8.0 * u * cup * sign(w + 1e-5), 0.0, 0.0) * 0.5);
+  float roll = aOpen.w * o;
+  float edge = abs(u) * 2.0;
+  p -= N * (u * u * 4.0 * cup * w);                                   // edges curl in
+  p += N * (edge * edge * roll * smoothstep(0.45, 1.0, v) * w * 1.5); // lips roll back
+  float ruffle = aStyle.w * isHead;
+  float wave = sin(u * 19.0 + v * 9.0 + aSlot.x * 5.0) + 0.5 * sin(u * 37.0 - v * 13.0 + aSlot.x * 2.0);
+  p += N * wave * ruffle * edge * edge * smoothstep(0.2, 1.0, v) * w * 0.3;          // frilly rims
+  vec3 n = normalize(N + vec3(u * (8.0 * cup - 6.0 * roll * smoothstep(0.45, 1.0, v)), 0.0, 0.0) * 0.5);
 
-  // Each head nods a little in its own direction (leaves don't).
-  float tilt = (1.0 - isLeaf) * 0.32;
-  float ts = aMeta.w;
-  p = rotZ(rotX(p, sin(ts) * tilt), cos(ts) * tilt);
-  n = rotZ(rotX(n, sin(ts) * tilt), cos(ts) * tilt);
   p = rotY(p, aSlot.x);
   n = rotY(n, aSlot.x);
+  if (isHead > 0.5) {
+    vec3 axis = nodAxis(aMeta.w, aStyle.z);
+    p = rotAxis(p, axis, aLayer.z);
+    n = rotAxis(n, axis, aLayer.z);
+  }
 
   vec3 wp = anchor + p * grow;
   vUv = uv;
@@ -104,10 +129,11 @@ void main() {
   vColB = aColB;
   vN = n;
   vW = wp;
-  vStyle = aStyle;
+  vStyle = aStyle.xyz;
+  vRing = aSlot.y;
   vOpen = o;
   vBrush = fd.b;
-  vLeaf = isLeaf;
+  vKind = kind;
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
   if (grow < 0.001) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
@@ -119,42 +145,65 @@ varying vec3 vColA;
 varying vec3 vColB;
 varying vec3 vN;
 varying vec3 vW;
-varying vec2 vStyle;
+varying vec3 vStyle;
 varying float vOpen;
 varying float vBrush;
-varying float vLeaf;
+varying float vKind;
+varying float vRing;
 ${LIGHT}
+${CLOUD_SHADOW}
 float h21(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 void main() {
   float u = vUv.x - 0.5;
   float v = vUv.y;
   float pattern = vStyle.x;
 
-  // Fringed tips: cut little teeth into the end of the petal.
-  if (pattern > 1.5 && pattern < 2.5 && v > 0.78) {
+  if (pattern > 1.5 && pattern < 2.5 && v > 0.76) { // fringed tips
     float teeth = abs(fract(vUv.x * 4.0) - 0.5) * 2.0;
-    if (v > 0.78 + teeth * 0.2) discard;
+    if (v > 0.76 + teeth * 0.22) discard;
   }
 
-  vec3 col = mix(vColA, vColB, smoothstep(0.05, 0.95, v));
-  col *= mix(0.55, 1.0, smoothstep(0.0, 0.3, v));            // darker throat
-  col *= 0.86 + 0.14 * (1.0 - abs(u) * 2.0);                 // soft edges
-  if (pattern > 2.5) col *= 1.0 - 0.12 * smoothstep(0.75, 1.0, cos(u * 46.0)) * (1.0 - v); // veins
-  if (pattern > 0.5 && pattern < 1.5 && v > 0.12 && v < 0.55) { // freckles
-    vec2 cell = floor(vUv * vec2(9.0, 18.0));
-    if (h21(cell) > 0.72 && length(fract(vUv * vec2(9.0, 18.0)) - 0.5) < 0.3) col *= vec3(0.55, 0.22, 0.3);
+  if (pattern > 4.5 && v > 0.86) { // notched tips
+    float teeth = abs(fract(vUv.x * 3.0) - 0.5) * 2.0;
+    if (v > 0.86 + teeth * 0.14) discard;
   }
+
+  vec3 col = mix(vColA, vColB, smoothstep(0.02, 0.9, v));
+  col *= mix(0.6, 1.0, smoothstep(0.0, 0.28, v));                     // darker throat
+  col *= 0.88 + 0.12 * (1.0 - abs(u) * 2.0);                          // soft edges
+  col *= 0.95 + 0.05 * h21(floor(vUv * vec2(14.0, 40.0)));            // fine tissue
+  if (vKind < 0.5) {
+    float veins = smoothstep(0.82, 1.0, cos((u * 2.0 + pow(v, 0.8) * u * 0.6) * 42.0));
+    col *= 1.0 - veins * 0.07 * (1.0 - v * 0.6);                        // fine veins
+    col *= mix(1.0, 0.88, smoothstep(0.4, 0.5, abs(u)) * smoothstep(0.25, 0.9, v)); // slightly deeper rims
+    col *= 1.0 - min(vRing * 0.045, 0.3);                               // inner rings sit in shade
+  }
+  if (pattern > 2.5 && pattern < 3.5) col *= 1.0 - 0.12 * smoothstep(0.75, 1.0, cos(u * 46.0)) * (1.0 - v);
+  if (pattern > 0.5 && pattern < 1.5 && v > 0.12 && v < 0.55) {
+    vec2 cell = floor(vUv * vec2(9.0, 18.0));
+    if (h21(cell) > 0.72 && length(fract(vUv * vec2(9.0, 18.0)) - 0.5) < 0.3) col *= vec3(0.5, 0.2, 0.28);
+  }
+  if (pattern > 3.5) col = mix(col, vec3(0.02, 0.012, 0.02), smoothstep(0.26, 0.1, v) * smoothstep(0.5, 0.15, abs(u)));
 
   bool inner = !gl_FrontFacing;
   vec3 n = normalize(inner ? -vN : vN);
-  if (!inner && vLeaf < 0.5) col = mix(col, col * vec3(0.7, 0.85, 0.6), (1.0 - vOpen) * 0.5 * (1.0 - v));
+  if (vKind < 0.5 && !inner) col = mix(col, col * vec3(0.72, 0.85, 0.62), (1.0 - vOpen) * 0.45 * (1.0 - v));
 
-  vec3 lit = shade(col, n, vW, 0.45, 0.9);
+  gSunVis = cloudShadow(vW);
+  // Petals are thin: light on either side shows through, so the hidden side is never black.
+  float thru = vKind > 0.5 ? 0.35 : 0.6;
+  vec3 lit = shade(col, n, vW, 0.45, vKind > 0.5 ? 0.5 : 0.9) * (1.0 - thru * 0.35)
+           + shade(col, -n, vW, 0.45, 0.0) * thru * 0.55;
+  vec3 V = normalize(cameraPosition - vW);
+  lit += uSunColor * pow(max(dot(reflect(-uSunDir, n), V), 0.0), 18.0) * 0.06 * gSunVis; // satin sheen
+  // Light glowing through the petal when the sun is behind it.
+  float back = max(dot(-n, uSunDir), 0.0) * pow(max(dot(-V, uSunDir), 0.0), 2.0);
+  lit += col * uSunColor * back * (vKind > 0.5 ? 0.35 : 0.9) * gSunVis;
+  lit += col * uSkyAmb * 0.25 * (1.0 - abs(dot(n, V)));                // soft rim from the sky
   float night = 1.0 - uDay;
-  lit += vColB * vStyle.y * night * (0.35 + 0.65 * vOpen) * (0.6 + 0.4 * v);   // Moonflower glow
-  lit += col * vBrush * 0.18;                                                    // woken by the pointer
-  lit = fogged(lit, vW);
-  gl_FragColor = vec4(lit, 1.0);
+  lit += vColB * vStyle.y * night * (0.3 + 0.7 * vOpen) * (0.5 + 0.5 * v);              // Moonflower glow
+  lit += col * vBrush * 0.15;
+  gl_FragColor = vec4(fogged(lit, vW), 1.0);
   ${OUTPUT}
 }`;
 
@@ -172,7 +221,7 @@ void main() {
   float g = flowerData(aFlower).g;
   float s = position.y;
   float stemH = aMeta.x * grownStem(g);
-  float radius = mix(0.009, 0.005, s) * aMeta.z;
+  float radius = mix(0.009, 0.0055, s) * aMeta.z * (0.55 + aMeta.x * 0.55);
   vec3 wp = stemPoint(aBase, stemH, aMeta.y, s) + vec3(position.x, 0.0, position.z) * radius;
   vN = normalize(vec3(position.x, 0.0, position.z));
   vW = wp;
@@ -186,10 +235,11 @@ varying vec3 vN;
 varying vec3 vW;
 varying float vS;
 ${LIGHT}
+${CLOUD_SHADOW}
 void main() {
-  vec3 alb = mix(vec3(0.03, 0.07, 0.02), vec3(0.12, 0.25, 0.06), vS);
-  vec3 col = fogged(shade(alb, normalize(vN), vW, 0.5, 0.4), vW);
-  gl_FragColor = vec4(col, 1.0);
+  vec3 alb = mix(vec3(0.03, 0.07, 0.02), vec3(0.11, 0.24, 0.06), vS);
+  gSunVis = cloudShadow(vW);
+  gl_FragColor = vec4(fogged(shade(alb, normalize(vN), vW, 0.5, 0.4), vW), 1.0);
   ${OUTPUT}
 }`;
 
@@ -198,12 +248,15 @@ attribute float aFlower;
 attribute vec3 aBase;
 attribute vec4 aMeta;
 attribute vec3 aColor;
-attribute vec2 aCenter; // size, glow
+attribute vec4 aCenter; // size, glow, faces sun, seed disc
+attribute float aNod;
 varying vec3 vN;
 varying vec3 vW;
 varying vec3 vC;
+varying vec3 vLocal;
 varying float vGlow;
 varying float vOpen;
+varying float vSeeds;
 ${WIND}
 ${FLOWER_DATA}
 ${STEM}
@@ -212,15 +265,21 @@ void main() {
   float g = fd.g;
   float stemH = aMeta.x * grownStem(g);
   vec3 head = stemPoint(aBase, stemH, aMeta.y, 1.0);
-  float grow = smoothstep(0.3, 0.75, g) * aMeta.z;
-  vec3 wp = head + position * vec3(1.0, 0.5, 1.0) * aCenter.x * grow + vec3(0.0, 0.006, 0.0) * grow;
-  vN = normalize(position);
+  float grow = smoothstep(0.3, 0.75, g) * aMeta.z * mix(0.3, 1.0, fd.r); // tucks away as the head closes
+  float flat_ = aCenter.w > 0.5 ? 0.22 : 0.5;
+  vec3 local = position * vec3(1.0, flat_, 1.0) * aCenter.x + vec3(0.0, 0.008, 0.0);
+  vec3 axis = nodAxis(aMeta.w, aCenter.z);
+  local = rotAxis(local, axis, aNod);
+  vec3 wp = head + local * grow;
+  vN = rotAxis(normalize(position * vec3(1.0, 1.0 / flat_, 1.0)), axis, aNod);
   vW = wp;
   vC = aColor;
+  vLocal = position;
   vGlow = aCenter.y;
   vOpen = fd.r;
+  vSeeds = aCenter.w;
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
-  if (grow < 0.001) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (grow < 0.001 || aCenter.x <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
 const centerFrag = /* glsl */ `
@@ -228,25 +287,71 @@ uniform float uDay;
 varying vec3 vN;
 varying vec3 vW;
 varying vec3 vC;
+varying vec3 vLocal;
 varying float vGlow;
 varying float vOpen;
+varying float vSeeds;
 ${LIGHT}
+${CLOUD_SHADOW}
 void main() {
-  vec3 col = shade(vC, normalize(vN), vW, 0.3, 0.2);
-  col += vC * vGlow * (1.0 - uDay) * vOpen * 1.4;
+  vec3 alb = vC;
+  if (vSeeds > 0.5 && vLocal.y > 0.0) {
+    // Sunflower disc: florets packed in crossing spirals, paler toward the rim.
+    vec2 q = vLocal.xz;
+    float r = length(q);
+    float a = atan(q.y, q.x);
+    float spiral = sin(a * 21.0 + r * 55.0) * sin(a * 34.0 - r * 55.0);
+    alb *= 0.6 + 0.7 * smoothstep(-0.2, 0.7, spiral);
+    alb = mix(alb, vec3(0.32, 0.2, 0.05), smoothstep(0.72, 0.95, r) * 0.7);
+  }
+  gSunVis = cloudShadow(vW);
+  vec3 col = shade(alb, normalize(vN), vW, 0.3, 0.2);
+  col += vC * vGlow * (1.0 - uDay) * vOpen * 1.2;
   gl_FragColor = vec4(fogged(col, vW), 1.0);
+  ${OUTPUT}
+}`;
+
+// Dark soil under every flower you planted, so a bed reads as a bed.
+const soilVert = /* glsl */ `
+attribute vec3 aBase;
+attribute float aSize;
+varying vec2 vQ;
+varying vec3 vW;
+void main() {
+  vQ = position.xy;
+  vec3 wp = aBase + vec3(position.x, 0.0, -position.y) * aSize;
+  wp.y += 0.025;
+  vW = wp;
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+}`;
+
+const soilFrag = /* glsl */ `
+varying vec2 vQ;
+varying vec3 vW;
+${LIGHT}
+float sh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main() {
+  float r = length(vQ);
+  float crumbs = sh(floor(vW.xz * 90.0));
+  float edge = 1.0 - smoothstep(0.55 + crumbs * 0.25, 1.0, r);
+  vec3 alb = mix(vec3(0.05, 0.03, 0.018), vec3(0.11, 0.07, 0.04), crumbs);
+  vec3 col = fogged(shade(alb, vec3(0.0, 1.0, 0.0), vW, 0.2, 0.0), vW);
+  gl_FragColor = vec4(col, edge * 0.92);
   ${OUTPUT}
 }`;
 
 // ── Flower records ─────────────────────────────────────────────────────────────────────────
 
-function pickSpecies(rand, x, z) {
-  const field = fbm(x * 0.05 - 7, z * 0.05 + 2, 2) * 0.5 + 0.5;
-  let s = Math.floor(field * SPECIES.length * 1.4) % SPECIES.length;
-  if (rand() < 0.28) s = Math.floor(rand() * SPECIES.length);
-  if (SPECIES[s].night && rand() < 0.45) s = Math.floor(rand() * (SPECIES.length - 1));
-  return s;
+// Wild meadow mix: weights per species (patches of one kind, like a real meadow).
+const WILD_WEIGHTS = { rose: 16, tulip: 8, sunflower: 3, lavender: 7, daisy: 9, poppy: 9, lily: 5, peony: 10, marigold: 10, cornflower: 7, moonflower: 3, ranunculus: 10, cosmos: 12, dahlia: 7, zinnia: 7 };
+const WEIGHTS = SPECIES.map((s) => WILD_WEIGHTS[s.id] ?? 5);
+const WEIGHT_SUM = WEIGHTS.reduce((a, b) => a + b, 0);
+function weightedSpecies(r) {
+  let t = r * WEIGHT_SUM;
+  for (let i = 0; i < WEIGHTS.length; i++) { t -= WEIGHTS[i]; if (t <= 0) return i; }
+  return 0;
 }
+const cellHash = (cx, cz, salt) => mulberry32((cx * 73856093) ^ (cz * 19349663) ^ salt)();
 
 export function makeWildFlowers(count, seed = 7) {
   const rand = mulberry32(seed);
@@ -257,19 +362,31 @@ export function makeWildFlowers(count, seed = 7) {
     const a = rand() * Math.PI * 2;
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
-    const density = fbm(x * 0.07 + 11, z * 0.07 - 4, 3) * 0.5 + 0.5;
-    if (rand() > density * 1.5 - 0.15) continue;
-    const s = pickSpecies(rand, x, z);
-    out.push(flowerRecord(s, x, z, rand, null));
+    const cx = Math.floor(x / 5);
+    const cz = Math.floor(z / 5);
+    if (rand() > 0.35 + cellHash(cx, cz, 5) * 0.9) continue; // some patches are dense, some sparse
+    const s = rand() < 0.72 ? weightedSpecies(cellHash(cx, cz, 11)) : weightedSpecies(rand());
+    const nv = SPECIES[s].variants.length;
+    const v = rand() < 0.7 ? Math.floor(cellHash(cx, cz, 23) * nv) : Math.floor(rand() * nv);
+    if (SPECIES[s].spike) {
+      const n = 4 + Math.floor(rand() * 5); // lavender grows in clumps
+      for (let k = 0; k < n && out.length < count; k++) {
+        const ang = rand() * 6.283;
+        const d = Math.sqrt(rand()) * 0.28;
+        out.push(flowerRecord(s, v, x + Math.cos(ang) * d, z + Math.sin(ang) * d, rand, null));
+      }
+    } else {
+      out.push(flowerRecord(s, v, x, z, rand, null));
+    }
   }
   return out;
 }
 
-function flowerRecord(s, x, z, rand, plantedAt) {
+function flowerRecord(s, v, x, z, rand, plantedAt) {
   const sp = SPECIES[s];
   return {
-    s, x, z, y: heightAt(x, z),
-    scale: (plantedAt == null ? 1.6 : 1.85) * (0.85 + rand() * 0.4),
+    s, v: Math.min(v ?? 0, sp.variants.length - 1), x, z, y: heightAt(x, z),
+    scale: (plantedAt == null ? 2.0 : 2.2) * (0.85 + rand() * 0.35),
     stemH: lerp(sp.stem[0], sp.stem[1], rand()),
     phase: rand() * 6.283,
     tilt: rand() * 6.283,
@@ -281,70 +398,91 @@ function flowerRecord(s, x, z, rand, plantedAt) {
 export function plantedRecords(plants) {
   return plants.map((p, i) => {
     const rand = mulberry32(Math.round(p.x * 1000) * 31 + Math.round(p.z * 1000) * 17 + i);
-    return flowerRecord(p.s, p.x, p.z, rand, p.t ?? 0);
+    return flowerRecord(p.s, p.v ?? 0, p.x, p.z, rand, p.t ?? 0);
   });
 }
 
 const linear = (hex) => new Color(hex); // three converts sRGB hex → linear
+const IA = (arr, size) => new InstancedBufferAttribute(arr, size);
+
+function instancesFor(sp) {
+  const leaves = sp.leaves ?? 2;
+  return (sp.spike ? sp.buds : sp.petals * sp.layers) + leaves;
+}
 
 function buildGeometries(flowers) {
-  const petalCount = flowers.reduce((n, f) => n + SPECIES[f.s].petals * SPECIES[f.s].layers + 2, 0);
+  const count = flowers.reduce((n, f) => n + instancesFor(SPECIES[f.s]), 0);
   const N = flowers.length;
 
-  // Petals + leaves.
-  const plane = new PlaneGeometry(1, 1, 2, 7);
+  const plane = new PlaneGeometry(1, 1, 6, 10);
   const pg = new InstancedBufferGeometry();
   pg.index = plane.index;
   pg.setAttribute('position', plane.attributes.position);
   pg.setAttribute('uv', plane.attributes.uv);
-  const A = (size) => new Float32Array(petalCount * size);
-  const aFlower = A(1), aBase = A(3), aMeta = A(4), aSlot = A(3), aShape = A(4), aOpen = A(3), aColA = A(3), aColB = A(3), aStyle = A(2);
+  const A = (size) => new Float32Array(count * size);
+  const aFlower = A(1), aBase = A(3), aMeta = A(4), aSlot = A(4), aShape = A(4), aOpen = A(4), aLayer = A(3), aColA = A(3), aColB = A(3), aStyle = A(4);
   const leafA = linear(LEAF.base);
   const leafB = linear(LEAF.tip);
   let k = 0;
   flowers.forEach((f, i) => {
     const sp = SPECIES[f.s];
-    const ca = linear(sp.base);
-    const cb = linear(sp.tip);
-    const rand = mulberry32(i * 7919 + f.s);
-    const put = (yaw, layer, anchorS, shape, open, a, b, style) => {
+    const [, baseHex, tipHex] = sp.variants[f.v] ?? sp.variants[0];
+    const ca = linear(baseHex);
+    const cb = linear(tipHex);
+    const rand = mulberry32(i * 7919 + f.s * 31 + 1);
+    const nod = sp.faceSun ? 1.05 : 0.18 + rand() * 0.22;
+    const put = (yaw, ring, anchorS, kind, shape, open, a, b, style) => {
       aFlower[k] = i;
       aBase.set([f.x, f.y, f.z], k * 3);
       aMeta.set([f.stemH, f.phase, f.scale, f.tilt], k * 4);
-      aSlot.set([yaw, layer, anchorS], k * 3);
+      aSlot.set([yaw, ring, anchorS, kind], k * 4);
       aShape.set(shape, k * 4);
-      aOpen.set(open, k * 3);
+      aOpen.set(open, k * 4);
+      aLayer.set([sp.shrink ?? 0, sp.tighten ?? 0, nod], k * 3);
       aColA.set([a.r, a.g, a.b], k * 3);
       aColB.set([b.r, b.g, b.b], k * 3);
-      aStyle.set(style, k * 2);
+      aStyle.set(style, k * 4);
       k++;
     };
-    for (let L = 0; L < sp.layers; L++) {
-      for (let p = 0; p < sp.petals; p++) {
-        const yaw = f.rot + ((p + (L % 2) * 0.5) / sp.petals) * Math.PI * 2 + (rand() - 0.5) * 0.12;
-        const lenJ = 1 + (rand() - 0.5) * 0.12;
-        put(yaw, L, 1, [sp.len * lenJ, sp.width, sp.cup, sp.curl], [sp.closed, sp.open, sp.pow], ca, cb, [sp.pattern, sp.glow]);
+    if (sp.spike) {
+      for (let b = 0; b < sp.buds; b++) {
+        const s = 0.58 + (b / sp.buds) * 0.42;
+        const taper = 1 - (b / sp.buds) * 0.45;
+        put(f.rot + b * GOLDEN, 0, s, KIND.bud, [sp.len * taper, sp.width * taper, sp.cup, sp.curl], [sp.closed, sp.open, sp.pow, 0], ca, cb, [0, 0, 0, 0]);
+      }
+    } else {
+      for (let L = 0; L < sp.layers; L++) {
+        for (let p = 0; p < sp.petals; p++) {
+          const yaw = sp.golden
+            ? f.rot + (L * sp.petals + p) * GOLDEN
+            : f.rot + ((p + (L % 2) * 0.5) / sp.petals) * Math.PI * 2 + (rand() - 0.5) * 0.12;
+          const lenJ = 1 + (rand() - 0.5) * 0.14;
+          put(yaw, L, 1, KIND.petal, [sp.len * lenJ, sp.width, sp.cup, sp.curl], [sp.closed, sp.open, sp.pow, sp.roll ?? 0], ca, cb,
+            [sp.pattern, sp.glow ?? 0, sp.faceSun ? 1 : 0, sp.ruffle ?? 0]);
+        }
       }
     }
-    for (let l = 0; l < 2; l++) {
-      const yaw = f.rot + l * Math.PI + (rand() - 0.5) * 1.2;
-      const ang = LEAF.angle * (0.8 + rand() * 0.4);
-      put(yaw, 0, 0.18 + l * 0.2 + rand() * 0.08, [LEAF.len * (0.8 + rand() * 0.5), LEAF.width, LEAF.cup, LEAF.curl], [ang, ang, LEAF.pow], leafA, leafB, [0, 0]);
+    const leaves = sp.leaves ?? 2;
+    const ls = sp.leafScale ?? 1;
+    for (let l = 0; l < leaves; l++) {
+      const yaw = f.rot + l * 2.4 + (rand() - 0.5) * 0.8;
+      const ang = LEAF.angle * (0.75 + rand() * 0.45);
+      const at = 0.12 + (l / Math.max(1, leaves)) * 0.45 + rand() * 0.06;
+      put(yaw, 0, at, KIND.leaf, [LEAF.len * ls * (0.8 + rand() * 0.45), LEAF.width * Math.sqrt(ls), LEAF.cup, LEAF.curl], [ang, ang, LEAF.pow, 0], leafA, leafB, [0, 0, 0, 0]);
     }
   });
-  const IA = (arr, size) => new InstancedBufferAttribute(arr, size);
   pg.setAttribute('aFlower', IA(aFlower, 1));
   pg.setAttribute('aBase', IA(aBase, 3));
   pg.setAttribute('aMeta', IA(aMeta, 4));
-  pg.setAttribute('aSlot', IA(aSlot, 3));
+  pg.setAttribute('aSlot', IA(aSlot, 4));
   pg.setAttribute('aShape', IA(aShape, 4));
-  pg.setAttribute('aOpen', IA(aOpen, 3));
+  pg.setAttribute('aOpen', IA(aOpen, 4));
+  pg.setAttribute('aLayer', IA(aLayer, 3));
   pg.setAttribute('aColA', IA(aColA, 3));
   pg.setAttribute('aColB', IA(aColB, 3));
-  pg.setAttribute('aStyle', IA(aStyle, 2));
-  pg.instanceCount = petalCount;
+  pg.setAttribute('aStyle', IA(aStyle, 4));
+  pg.instanceCount = count;
 
-  // Stems and centres: one instance per flower.
   const perFlower = (template) => {
     const g = new InstancedBufferGeometry();
     g.index = template.index;
@@ -364,20 +502,35 @@ function buildGeometries(flowers) {
     g.instanceCount = N;
     return g;
   };
-  const stemTemplate = new CylinderGeometry(1, 1, 1, 4, 6, true).translate(0, 0.5, 0);
-  const sg = perFlower(stemTemplate);
-  const cg = perFlower(new IcosahedronGeometry(1, 1));
+  const sg = perFlower(new CylinderGeometry(1, 1, 1, 5, 8, true).translate(0, 0.5, 0));
+  const cg = perFlower(new IcosahedronGeometry(1, 2));
   const color = new Float32Array(N * 3);
-  const center = new Float32Array(N * 2);
+  const center = new Float32Array(N * 4);
+  const nods = new Float32Array(N);
   flowers.forEach((f, i) => {
     const sp = SPECIES[f.s];
     const c = linear(sp.center);
     color.set([c.r, c.g, c.b], i * 3);
-    center.set([sp.centerSize, sp.glow], i * 2);
+    center.set([sp.centerSize, sp.glow ?? 0, sp.faceSun ? 1 : 0, sp.seeds ? 1 : 0], i * 4);
+    nods[i] = sp.faceSun ? 1.05 : 0.18 + mulberry32(i * 7919 + f.s * 31 + 1)() * 0.22;
   });
   cg.setAttribute('aColor', IA(color, 3));
-  cg.setAttribute('aCenter', IA(center, 2));
-  return { pg, sg, cg };
+  cg.setAttribute('aCenter', IA(center, 4));
+  cg.setAttribute('aNod', IA(nods, 1));
+
+  // Soil discs for planted flowers only.
+  const planted = flowers.filter((f) => f.t != null);
+  const disc = new CircleGeometry(1, 18);
+  const soil = new InstancedBufferGeometry();
+  soil.index = disc.index;
+  soil.setAttribute('position', disc.attributes.position);
+  const sb = new Float32Array(Math.max(1, planted.length) * 3);
+  const ss = new Float32Array(Math.max(1, planted.length));
+  planted.forEach((f, i) => { sb.set([f.x, f.y, f.z], i * 3); ss[i] = 0.2 + (SPECIES[f.s].faceSun ? 0.08 : 0); });
+  soil.setAttribute('aBase', IA(sb, 3));
+  soil.setAttribute('aSize', IA(ss, 1));
+  soil.instanceCount = planted.length;
+  return { pg, sg, cg, soil };
 }
 
 // ── Component ──────────────────────────────────────────────────────────────────────────────
@@ -395,25 +548,26 @@ export default function Flowers({ wildCount = 700 }) {
   env.flowers = flowers; // the constellation lifts its petals from these
 
   const state = useRef({ open: new Float32Array(0), brush: new Float32Array(0), lastChime: 0 });
-  const { pg, sg, cg, tex } = useMemo(() => {
+  const { pg, sg, cg, soil, tex } = useMemo(() => {
     const geos = buildGeometries(flowers);
     const H = Math.max(1, Math.ceil(flowers.length / DATA_W));
-    const data = new Float32Array(DATA_W * H * 4);
-    const t = new DataTexture(data, DATA_W, H, RGBAFormat, FloatType);
+    const t = new DataTexture(new Float32Array(DATA_W * H * 4), DATA_W, H, RGBAFormat, FloatType);
     t.minFilter = NearestFilter;
     t.magFilter = NearestFilter;
     t.needsUpdate = true;
     // Keep openness for flowers that already existed so planting doesn't snap the meadow shut.
     const prev = state.current.open;
-    const open = new Float32Array(flowers.length);
+    const open = new Float32Array(flowers.length).fill(-1);
     open.set(prev.subarray(0, Math.min(prev.length, open.length)));
-    if (prev.length === 0) open.fill(-1); // first build: start at the natural openness
     state.current.open = open;
-    state.current.brush = new Float32Array(flowers.length);
+    const prevBrush = state.current.brush;
+    const brush = new Float32Array(flowers.length);
+    brush.set(prevBrush.subarray(0, Math.min(prevBrush.length, brush.length)));
+    state.current.brush = brush;
     return { ...geos, tex: t };
   }, [flowers]);
 
-  useEffect(() => () => { pg.dispose(); sg.dispose(); cg.dispose(); tex.dispose(); }, [pg, sg, cg, tex]);
+  useEffect(() => () => { pg.dispose(); sg.dispose(); cg.dispose(); soil.dispose(); tex.dispose(); }, [pg, sg, cg, soil, tex]);
 
   const mats = useMemo(() => {
     const shared = { ...U, uData: { value: null }, uDataW: { value: DATA_W } };
@@ -422,6 +576,10 @@ export default function Flowers({ wildCount = 700 }) {
       petal: new ShaderMaterial({ uniforms: shared, vertexShader: petalVert, fragmentShader: petalFrag, side: DoubleSide }),
       stem: new ShaderMaterial({ uniforms: shared, vertexShader: stemVert, fragmentShader: stemFrag }),
       center: new ShaderMaterial({ uniforms: shared, vertexShader: centerVert, fragmentShader: centerFrag }),
+      soil: new ShaderMaterial({
+        uniforms: shared, vertexShader: soilVert, fragmentShader: soilFrag,
+        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+      }),
     };
   }, []);
   mats.shared.uData.value = tex;
@@ -433,7 +591,7 @@ export default function Flowers({ wildCount = 700 }) {
     const now = Date.now();
     const growMs = GROW_MS[growMode];
     const dayOpen = smoothstep(-3, 8, env.sunElev);
-    const rainClose = 1 - env.weather.rain * 0.45;
+    const rainClose = 1 - env.weather.rain * 0.4;
     const b = env.brush;
     const visitingNow = !!visiting;
 
@@ -443,7 +601,11 @@ export default function Flowers({ wildCount = 700 }) {
       let g = 1;
       if (f.t != null && !visitingNow && f.t > 0) g = Math.pow(clamp((now - f.t) / growMs, 0, 1), 0.45);
       const maxOpen = smoothstep(0.7, 1, g);
-      const natural = (sp.night ? 1 - dayOpen : dayOpen) * rainClose;
+      let natural = 1;
+      if (sp.night) natural = 1 - dayOpen;
+      else if (sp.closes) natural = dayOpen;
+      else natural = 0.82 + 0.18 * dayOpen;
+      natural *= rainClose;
 
       let brush = 0;
       if (b.active) {
@@ -461,7 +623,6 @@ export default function Flowers({ wildCount = 700 }) {
       o += (target - o) * (1 - Math.exp(-dt * (target > o ? 3.5 : 0.5)));
       st.open[i] = o;
 
-      // A soft chime when the pointer wakes a closed flower.
       if (brush > 0 && before < 0.7 && o >= 0.7 && env.time - st.lastChime > 0.09) {
         st.lastChime = env.time;
         proj.set(f.x, f.y + f.stemH, f.z).project(camera);
@@ -476,6 +637,7 @@ export default function Flowers({ wildCount = 700 }) {
 
   return (
     <group>
+      <mesh geometry={soil} material={mats.soil} frustumCulled={false} renderOrder={1} />
       <mesh geometry={sg} material={mats.stem} frustumCulled={false} />
       <mesh geometry={pg} material={mats.petal} frustumCulled={false} />
       <mesh geometry={cg} material={mats.center} frustumCulled={false} />

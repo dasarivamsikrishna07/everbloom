@@ -5,7 +5,8 @@ A living 3D garden in your browser, under your real sky.
 - **The sky is real.** The sun and moon sit where they actually are for your time and place, with the right moon phase. Share your location to get live weather too: clouds, rain, snow, fog, wind and storms.
 - **Every flower is made by code.** No images. Each petal's shape, cup, curl and opening comes from a few numbers in a shader. Day flowers close at dusk, Moonflowers open at night and glow, and rain makes them half close.
 - **Wake them up.** Move over the meadow and the flowers open, each with a soft chime.
-- **Plant your own.** Choose from seven varieties and click to plant. A seed sprouts, buds and blooms over a minute, or over three real days. Your garden is saved in the browser.
+- **Garden for real.** Fifteen flowers (rose, tulip, sunflower, lavender, daisy, poppy, lily, peony, marigold, cornflower, moonflower, ranunculus, cosmos, dahlia, zinnia), most in several colours. Click to plant one, drag to plant a row or a bed, water them to grow faster, or dig them up. A seed sprouts, buds and blooms over a minute, or over three real days. Your garden is saved in the browser.
+- **A living valley.** A carpet of flowers runs to the hills, grass grows in mixed tufts, the moon rises over the valley at night and fireflies come out.
 - **Write it in the stars.** Type a message. Petals lift off the flowers and rise into the night sky, then settle as stars that spell it out, joined like a constellation.
 - **Share a link.** The whole garden and your message fit inside the URL. Nothing is uploaded.
 - **Make a video.** Record a 20-second film (portrait 9:16 for reels, or landscape 16:9) straight from the browser, with sound.

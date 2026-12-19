@@ -7,10 +7,10 @@ import { audio } from '../audio/engine.js';
 import SpeciesGlyph from './SpeciesGlyph.jsx';
 import { IconClose } from './icons.jsx';
 
-function Panel({ title, children }) {
+function Panel({ title, children, className = '' }) {
   const close = useStore((s) => s.closePanel);
   return (
-    <section className="panel" aria-label={title}>
+    <section className={`panel ${className}`} aria-label={title}>
       <header className="panel-head">
         <h2>{title}</h2>
         <button type="button" className="icon-btn" onClick={close} aria-label="Close panel"><IconClose /></button>
@@ -39,9 +39,19 @@ function Segmented({ value, options, onChange, label }) {
   );
 }
 
+const TOOL_HELP = {
+  plant: 'Click to plant one. Drag to plant a row or a whole bed.',
+  water: 'Hold and move over your flowers. Each watering grows them a quarter of the way.',
+  dig: 'Click a flower you planted to dig it up.',
+};
+
 export function PlantPanel() {
+  const tool = useStore((s) => s.tool);
+  const setTool = useStore((s) => s.setTool);
   const species = useStore((s) => s.species);
   const setSpecies = useStore((s) => s.setSpecies);
+  const variants = useStore((s) => s.variants);
+  const setVariant = useStore((s) => s.setVariant);
   const plants = useStore((s) => s.plants);
   const growMode = useStore((s) => s.growMode);
   const setGrowMode = useStore((s) => s.setGrowMode);
@@ -51,28 +61,58 @@ export function PlantPanel() {
   const [confirming, setConfirming] = useState(false);
 
   const sp = SPECIES[species];
+  const vi = variants[sp.id] ?? 0;
+  const gardenTool = tool === 'look' ? 'plant' : tool;
   return (
-    <Panel title="Plant a seed">
-      <div className="seeds" role="radiogroup" aria-label="Flower">
-        {SPECIES.map((s, i) => (
-          <button
-            type="button"
-            key={s.id}
-            role="radio"
-            aria-checked={species === i}
-            aria-label={s.name}
-            className={`seed${species === i ? ' on' : ''}`}
-            onClick={() => setSpecies(i)}
-            title={`${s.name} (key ${i + 1})`}
-          >
-            <SpeciesGlyph index={i} size={36} />
-          </button>
-        ))}
-      </div>
+    <Panel title="Garden" className="garden">
+      <Segmented
+        label="Garden tool"
+        value={gardenTool}
+        onChange={setTool}
+        options={[{ value: 'plant', label: 'Plant' }, { value: 'water', label: 'Water' }, { value: 'dig', label: 'Dig up' }]}
+      />
+      {gardenTool === 'plant' && (
+        <>
+          <div className="seeds" role="radiogroup" aria-label="Flower">
+            {SPECIES.map((s, i) => (
+              <button
+                type="button"
+                key={s.id}
+                role="radio"
+                aria-checked={species === i}
+                aria-label={s.name}
+                className={`seed${species === i ? ' on' : ''}`}
+                onClick={() => setSpecies(i)}
+                title={s.name}
+              >
+                <SpeciesGlyph index={i} variant={variants[s.id] ?? 0} size={34} />
+                <span>{s.name}</span>
+              </button>
+            ))}
+          </div>
+          {sp.variants.length > 1 && (
+            <div className="swatches" role="radiogroup" aria-label={`${sp.name} colour`}>
+              {sp.variants.map(([name, base, tip], i) => (
+                <button
+                  type="button"
+                  key={name}
+                  role="radio"
+                  aria-checked={vi === i}
+                  className={`swatch${vi === i ? ' on' : ''}`}
+                  style={{ background: `radial-gradient(circle at 50% 60%, ${base}, ${tip} 70%)` }}
+                  onClick={() => setVariant(species, i)}
+                  title={name}
+                  aria-label={name}
+                />
+              ))}
+              <span className="swatch-name">{sp.variants[vi]?.[0]} {sp.name.toLowerCase()}{sp.night ? ', opens at night' : ''}</span>
+            </div>
+          )}
+        </>
+      )}
       <p className="note picked">
-        {visiting
-          ? "This is a shared garden. Go back to yours, or keep a copy, to plant."
-          : <><strong>{sp.name}</strong>{sp.night ? ', opens at night' : ''}. Click the valley to plant it.</>}
+        {visiting ? "This is a shared garden. Go back to yours, or keep a copy, to plant." : TOOL_HELP[gardenTool]}
+        {' '}Rotate the view with the right mouse button or two fingers.
       </p>
       <div className="row actions">
         <Segmented

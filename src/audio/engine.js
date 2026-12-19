@@ -242,6 +242,43 @@ class AudioEngine {
     o.stop(t + 0.4);
   }
 
+  water() {
+    if (!this.ctx || !this.enabled) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const s = ctx.createBufferSource();
+    s.buffer = this.white;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 2400 + Math.random() * 1200;
+    f.Q.value = 1.4;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.09, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    s.connect(f).connect(g).connect(this.master);
+    s.start(t, Math.random() * 2);
+    s.stop(t + 0.4);
+  }
+
+  dig() {
+    if (!this.ctx || !this.enabled) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const s = ctx.createBufferSource();
+    s.buffer = this.brown;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 700;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.35, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    s.connect(f).connect(g).connect(this.master);
+    s.start(t, Math.random() * 2);
+    s.stop(t + 0.3);
+  }
+
   thunder() {
     if (!this.ctx || !this.enabled) return;
     const ctx = this.ctx;

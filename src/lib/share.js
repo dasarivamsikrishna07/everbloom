@@ -1,7 +1,7 @@
 // Packs a garden into a URL-safe string. Per flower: 1 byte species + 2 bytes x + 2 bytes z.
 // Layout: [version][msgLen][msg bytes…][count lo][count hi][flowers…]
 const RANGE = 60;
-const MAX_PLANTS = 600;
+const MAX_PLANTS = 1500;
 const MAX_MSG = 60;
 
 const quant = (v) => Math.round(((Math.max(-RANGE, Math.min(RANGE, v)) + RANGE) / (2 * RANGE)) * 65535);
@@ -34,7 +34,7 @@ export function encodeGarden(plants, message) {
   for (const p of list) {
     const qx = quant(p.x);
     const qz = quant(p.z);
-    buf[o++] = p.s & 255;
+    buf[o++] = (p.s & 15) | ((p.v ?? 0) << 4);
     buf[o++] = qx & 255;
     buf[o++] = qx >> 8;
     buf[o++] = qz & 255;
@@ -57,13 +57,15 @@ export function decodeGarden(str, speciesCount) {
     if (n > MAX_PLANTS || o + n * 5 > b.length) return null;
     const plants = [];
     for (let i = 0; i < n; i++) {
-      const s = b[o++];
+      const sv = b[o++];
+      const s = sv & 15;
+      const v = sv >> 4;
       const qx = b[o] | (b[o + 1] << 8);
       o += 2;
       const qz = b[o] | (b[o + 1] << 8);
       o += 2;
       if (s >= speciesCount) continue;
-      plants.push({ s, x: unquant(qx), z: unquant(qz), t: 0 });
+      plants.push({ s, v, x: unquant(qx), z: unquant(qz), t: 0 });
     }
     return { plants, message };
   } catch {

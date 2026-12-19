@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { Vector3 } from 'three';
+import { MOUSE, TOUCH, Vector3 } from 'three';
 import { env } from '../state/env.js';
 import { useStore } from '../state/store.js';
 import { heightAt } from '../lib/terrain.js';
@@ -20,6 +20,7 @@ export default function CameraRig() {
   const camera = useThree((s) => s.camera);
   const intro = useRef({ t: 0, running: !reducedMotion() });
   const reelPhase = useStore((s) => s.reel.phase);
+  const gardening = useStore((s) => s.tool !== 'look');
 
   useEffect(() => {
     env.controls = ref.current;
@@ -63,6 +64,8 @@ export default function CameraRig() {
       zoomSpeed={0.8}
       panSpeed={0.6}
       screenSpacePanning={false}
+      mouseButtons={{ LEFT: gardening ? null : MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: gardening ? MOUSE.ROTATE : MOUSE.PAN }}
+      touches={{ ONE: gardening ? null : TOUCH.ROTATE, TWO: TOUCH.DOLLY_ROTATE }}
     />
   );
 }

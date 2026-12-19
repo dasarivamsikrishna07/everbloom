@@ -31,16 +31,18 @@ export default function PlantCursor() {
     uniforms: { uColor: { value: new Color() }, uTime: { value: 0 }, uOk: { value: 1 } },
     vertexShader: vert, fragmentShader: frag, transparent: true, depthWrite: false, blending: AdditiveBlending,
   }), []);
-  mat.uniforms.uColor.value.set(SPECIES[species].tip);
+  const variant = useStore((s) => s.variants[SPECIES[species].id] ?? 0);
+  const sp = SPECIES[species];
+  mat.uniforms.uColor.value.set(tool === 'water' ? '#6fb8ff' : tool === 'dig' ? '#c98a4a' : (sp.variants[variant] ?? sp.variants[0])[2]);
 
   useFrame(() => {
     const m = ref.current;
     const p = env.pointer;
-    m.visible = tool === 'plant' && p.hit;
+    m.visible = tool !== 'look' && p.hit;
     if (!m.visible) return;
     m.position.set(p.x, p.y + 0.03, p.z);
     mat.uniforms.uTime.value = env.time;
-    mat.uniforms.uOk.value = Math.hypot(p.x, p.z) <= WORLD.plantRadius ? 1 : 0;
+    mat.uniforms.uOk.value = tool !== 'plant' || Math.hypot(p.x, p.z) <= WORLD.plantRadius ? 1 : 0;
   });
 
   return (

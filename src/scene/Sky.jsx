@@ -64,7 +64,7 @@ void main() {
   }
 
   float md = dot(d, uMoonDir);
-  float mr = 0.03;
+  float mr = 0.048;
   if (md > cos(mr * 1.6)) {
     vec3 up0 = abs(uMoonDir.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
     vec3 mx = normalize(cross(up0, uMoonDir));
@@ -79,10 +79,10 @@ void main() {
       float mare = 0.78 + 0.22 * vnoise(q * 3.0 + 4.0);
       vec3 mcol = vec3(1.0, 0.96, 0.88) * mare * (lit * mix(2.6, 1.2, uDay) + 0.03);
       float edge = smoothstep(1.0, 0.94, sqrt(rr));
-      col = mix(col, mcol, edge * smoothstep(-0.02, 0.02, h) * (1.0 - cl * 0.85));
+      col = mix(col, mcol, edge * smoothstep(-0.02, 0.02, h) * (1.0 - cl * 0.85) * (1.0 - smoothstep(0.25, 0.75, uDay) * 0.92));
     }
   }
-  float moonHalo = pow(max(md, 0.0), 900.0) * 0.5 + pow(max(md, 0.0), 60.0) * 0.08;
+  float moonHalo = pow(max(md, 0.0), 700.0) * 0.6 + pow(max(md, 0.0), 40.0) * 0.12;
   col += vec3(0.6, 0.7, 1.0) * moonHalo * (1.0 - uDay) * (1.0 - cl * 0.7) * smoothstep(-0.02, 0.05, uMoonDir.y);
 
   // The sun's disc (bright enough to bloom), hidden behind cloud.

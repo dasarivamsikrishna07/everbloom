@@ -5,7 +5,7 @@ import { ToneMappingMode } from 'postprocessing';
 export default function Effects() {
   return (
     <EffectComposer multisampling={0} disableNormalPass>
-      <Bloom mipmapBlur intensity={0.7} luminanceThreshold={0.95} luminanceSmoothing={0.25} radius={0.7} />
+      <Bloom mipmapBlur intensity={0.5} luminanceThreshold={1.1} luminanceSmoothing={0.2} radius={0.65} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       <Vignette offset={0.3} darkness={0.55} />
     </EffectComposer>

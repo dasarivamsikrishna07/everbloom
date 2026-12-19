@@ -40,7 +40,10 @@ export default function SkyController() {
     let az = sun.azDeg;
     let mElev = moon.elevDeg;
     let mAz = moon.azDeg;
-    env.moonPhase = moon.phase;
+    env.moonPhase = 0.5 + (moon.phase - 0.5) * 0.45;
+    // Always hang the moon over the valley, in front of the home view, a little off centre.
+    mElev = 12;
+    mAz = 22;
 
     if (env.reelSky) {
       ({ elev, az, moonElev: mElev, moonAz: mAz } = env.reelSky);
@@ -83,7 +86,7 @@ export default function SkyController() {
 
     const fullness = 1 - Math.abs(env.moonPhase - 0.5) * 2; // 0 new … 1 full
     const moonUp = clamp(env.moonDir.y * 6, 0, 1);
-    U.uMoonColor.value.copy(MOON_TINT).multiplyScalar((0.18 + 0.45 * fullness) * moonUp * (1 - ew.cloud * 0.8) * (1 - pal.day));
+    U.uMoonColor.value.copy(MOON_TINT).multiplyScalar((0.3 + 0.4 * fullness) * moonUp * (1 - ew.cloud * 0.8) * (1 - pal.day));
 
     // Wind: direction wanders slowly; strength follows the weather.
     const ang = 0.6 + Math.sin(env.time * 0.03) * 0.6;

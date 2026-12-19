@@ -4,7 +4,7 @@ import { heightAt, WORLD } from '../lib/terrain.js';
 import { fbm } from '../lib/noise.js';
 import { smoothstep } from '../lib/random.js';
 import { U } from '../state/env.js';
-import { LIGHT, OUTPUT } from '../shaders/chunks.js';
+import { CLOUD_SHADOW, LIGHT, OUTPUT } from '../shaders/chunks.js';
 
 const vert = /* glsl */ `
 attribute vec3 color;
@@ -24,7 +24,9 @@ varying vec3 vColor;
 varying vec3 vN;
 varying vec3 vW;
 ${LIGHT}
+${CLOUD_SHADOW}
 void main() {
+  gSunVis = cloudShadow(vW);
   vec3 col = shade(vColor, normalize(vN), vW, 0.2, 0.0);
   col = fogged(col, vW);
   gl_FragColor = vec4(col, 1.0);

@@ -46,8 +46,8 @@ export function skyPalette(elev, weather, out) {
   out.glow.multiplyScalar(1 - cloud * 0.6);
   out.sun.multiplyScalar(1 - cloud * 0.78 - weather.rain * 0.1);
   out.sky.multiplyScalar(1 + cloud * 0.25 * day);
-  out.fog.copy(out.hor).lerp(grey, 0.25 + weather.fog * 0.6);
-  out.fogDensity = 0.0055 + weather.fog * 0.05 + weather.rain * 0.012 + weather.snow * 0.014;
+  out.fog.copy(out.hor).lerp(out.zen, 0.35 * day).lerp(grey, weather.fog * 0.7 + cloud * 0.2);
+  out.fogDensity = 0.0019 + cloud * 0.0025 + weather.fog * 0.05 + weather.rain * 0.011 + weather.snow * 0.013;
   out.day = day;
   out.stars = smoothstep(-2, -11, elev) * (1 - cloud * 0.95);
   return out;

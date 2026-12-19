@@ -2,9 +2,10 @@ import { create } from 'zustand';
 import { loadSaved, save } from '../lib/storage.js';
 import { WEATHER_PRESETS } from '../lib/weather.js';
 import { guessLocation } from '../lib/sun.js';
+import { SPECIES } from '../lib/species.js';
 
 const saved = loadSaved();
-const MAX_PLANTS = 500;
+export const MAX_PLANTS = 1500;
 let toastId = 0;
 
 export const GROW_MS = { fast: 60 * 1000, real: 3 * 24 * 3600 * 1000 };
@@ -12,9 +13,10 @@ export const GROW_MS = { fast: 60 * 1000, real: 3 * 24 * 3600 * 1000 };
 export const useStore = create((set, get) => ({
   // Which dock panel is open: 'plant' | 'stars' | 'share' | 'reel' | 'sky' | null. Look mode = null.
   panel: null,
-  tool: 'look', // 'look' | 'plant'
-  species: saved.species ?? 0,
-  plants: Array.isArray(saved.plants) ? saved.plants : [],
+  tool: 'look', // 'look' | 'plant' | 'water' | 'dig'
+  species: Math.min(saved.species ?? 0, SPECIES.length - 1),
+  variants: saved.variants && typeof saved.variants === 'object' ? saved.variants : {}, // species id → colour index
+  plants: Array.isArray(saved.plants) ? saved.plants.filter((p) => p.s < SPECIES.length) : [],
   growMode: saved.growMode === 'real' ? 'real' : 'fast',
   message: typeof saved.message === 'string' ? saved.message : 'goodnight',
   visiting: null, // { plants, message } when opened from a share link
@@ -37,6 +39,8 @@ export const useStore = create((set, get) => ({
   closePanel: () => set({ panel: null }),
   setTool: (tool) => set({ tool }),
   setSpecies: (species) => { set({ species, tool: 'plant' }); persist(); },
+  setVariant: (species, v) => { set((s) => ({ variants: { ...s.variants, [SPECIES[species].id]: v }, species, tool: 'plant' })); persist(); },
+  variantOf: (species) => get().variants[SPECIES[species].id] ?? 0,
   setGrowMode: (growMode) => { set({ growMode }); persist(); },
   setMessage: (message) => { set({ message }); persist(); },
 
@@ -47,7 +51,37 @@ export const useStore = create((set, get) => ({
       get().toast(`Your garden is full at ${MAX_PLANTS} flowers. Clear a few to plant more.`);
       return false;
     }
-    set({ plants: [...plants, { s: species, x: +x.toFixed(2), z: +z.toFixed(2), t: Date.now() }] });
+    const v = get().variantOf(species);
+    set({ plants: [...plants, { s: species, v, x: +x.toFixed(2), z: +z.toFixed(2), t: Date.now() }] });
+    persist();
+    return true;
+  },
+  /** Watering moves every planted flower within `r` a quarter of the way further through its growth. */
+  water: (x, z, r = 0.9) => {
+    const { plants, growMode, visiting } = get();
+    if (visiting) return 0;
+    const step = GROW_MS[growMode] * 0.25;
+    let n = 0;
+    const next = plants.map((p) => {
+      if ((p.x - x) ** 2 + (p.z - z) ** 2 > r * r) return p;
+      n++;
+      return { ...p, t: p.t - step };
+    });
+    if (n) { set({ plants: next }); persist(); }
+    return n;
+  },
+  /** Dig up the planted flower nearest to (x, z), if one is within reach. */
+  dig: (x, z, reach = 0.5) => {
+    const { plants, visiting } = get();
+    if (visiting) return false;
+    let best = -1;
+    let bestD = reach * reach;
+    plants.forEach((p, i) => {
+      const d = (p.x - x) ** 2 + (p.z - z) ** 2;
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    if (best < 0) return false;
+    set({ plants: plants.filter((_, i) => i !== best) });
     persist();
     return true;
   },
@@ -103,6 +137,7 @@ function persist() {
   save({
     plants: s.plants,
     species: s.species,
+    variants: s.variants,
     growMode: s.growMode,
     message: s.message,
     location: s.sky.location,

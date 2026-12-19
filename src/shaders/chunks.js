@@ -59,6 +59,7 @@ uniform vec3 uGroundAmb;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
 uniform float uFlash;
+float gSunVis = 1.0; // set from cloudShadow() by callers that want moving cloud shadows
 vec3 shade(vec3 albedo, vec3 n, vec3 wp, float wrap, float trans) {
   vec3 V = normalize(cameraPosition - wp);
   float sunUp = smoothstep(-0.04, 0.05, uSunDir.y);
@@ -67,12 +68,31 @@ vec3 shade(vec3 albedo, vec3 n, vec3 wp, float wrap, float trans) {
   float moonUp = smoothstep(-0.05, 0.08, uMoonDir.y);
   float mdiff = max((dot(n, uMoonDir) + wrap) / (1.0 + wrap), 0.0) * moonUp;
   vec3 hemi = mix(uGroundAmb, uSkyAmb, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
-  return albedo * (hemi + uSunColor * (diff + back) + uMoonColor * mdiff + vec3(uFlash));
+  return albedo * (hemi + uSunColor * (diff + back) * gSunVis + uMoonColor * mdiff + vec3(uFlash));
 }
 vec3 fogged(vec3 c, vec3 wp) {
   float d = length(wp - cameraPosition);
   float f = 1.0 - exp(-pow(d * uFogDensity, 1.5));
   return mix(c, uFogColor, clamp(f, 0.0, 1.0));
+}
+`;
+
+// Shadows of drifting clouds on the ground. Needs uCloud + uTime, so it's a separate chunk.
+export const CLOUD_SHADOW = /* glsl */ `
+uniform float uCloud;
+uniform float uTime;
+float csHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float csNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(csHash(i), csHash(i + vec2(1.0, 0.0)), f.x), mix(csHash(i + vec2(0.0, 1.0)), csHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float cloudShadow(vec3 wp) {
+  vec2 q = wp.xz * 0.022 + vec2(uTime * 0.011, uTime * 0.0045);
+  float n = csNoise(q) * 0.62 + csNoise(q * 2.3 + 7.0) * 0.38;
+  float cover = mix(0.8, 0.3, uCloud);
+  return 1.0 - smoothstep(cover, cover + 0.2, n) * 0.7;
 }
 `;
 

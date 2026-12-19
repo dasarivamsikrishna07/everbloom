@@ -159,7 +159,7 @@ function Dock() {
   return (
     <nav className="dock" aria-label="Tools">
       {item('look', 'Look', IconLook, () => { setTool('look'); closePanel(); }, tool === 'look' && !panel)}
-      {item('plant', 'Plant', IconPlant, () => { setTool('plant'); setPanel('plant'); }, tool === 'plant')}
+      {item('plant', 'Garden', IconPlant, () => { if (tool === 'look') setTool('plant'); setPanel('plant'); }, tool !== 'look')}
       <span className="dock-gap" aria-hidden />
       {item('stars', 'Stars', IconStars, () => setPanel('stars'), panel === 'stars')}
       {item('share', 'Share', IconShare, () => setPanel('share'), panel === 'share')}
@@ -240,10 +240,11 @@ export default function Overlay() {
       <SkyChip />
       {panel === 'sky' && <SkyPanel />}
       <VisitBanner />
+      {panel === 'plant' && <div className="side"><PlantPanel /></div>}
       <div className="bottom">
         <Toasts />
         <Hint />
-        {Body && <Body />}
+        {Body && panel !== 'plant' && <Body />}
         <Dock />
       </div>
     </div>

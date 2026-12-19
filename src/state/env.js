@@ -15,6 +15,7 @@ export const env = {
   weather: { cloud: 0.1, rain: 0, snow: 0, fog: 0, wind: 0.25, storm: 0 },
   flash: 0,
   thunder: [], // queued thunder delays (s), drained by audio
+  splashes: [], // watering-can splashes { x, y, z, t }
   brush: { x: 0, z: 0, r: 1.4, active: false },
   pointer: { hit: false, x: 0, y: 0, z: 0, ndcX: 0, ndcY: 0 },
   starsOverride: 0, // 0..1: how far the sky is pushed to night by the stars effect
