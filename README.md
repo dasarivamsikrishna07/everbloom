@@ -62,7 +62,7 @@ Weather comes from [Open-Meteo](https://open-meteo.com) (free, no key), and only
 
 ## Flower photos
 
-Roses, sunflowers, poppies, lilies and dahlias use real photographs (public domain / CC0, from Wikimedia Commons), cut out and packed into `public/flowers/atlas.png`. Each sits on a 3D stem with modelled leaves and is recoloured for the garden's other varieties. Credits: [`public/flowers/CREDITS.md`](public/flowers/CREDITS.md). The other species are still modelled in code.
+Thirteen of the fifteen flowers use real photographs from Wikimedia Commons (public domain, CC0, CC BY or CC BY-SA), cut out and packed into `public/flowers/atlas.webp`. Each sits on a 3D stem with modelled leaves; varieties without a matching photo are recoloured from the closest one, or borrow a look-alike (ranunculus from peonies and roses). Lavender and cornflowers are still modelled in code. Photographers and licences: [`public/flowers/CREDITS.md`](public/flowers/CREDITS.md). The cut-outs from CC BY-SA photos are shared under CC BY-SA 4.0.
 
 ## License
 

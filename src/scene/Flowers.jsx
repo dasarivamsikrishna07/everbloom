@@ -13,7 +13,7 @@ import { env, U } from '../state/env.js';
 import { GROW_MS, useStore } from '../state/store.js';
 import { CLOUD_SHADOW, FLOWER_DATA, LIGHT, OUTPUT, WIND } from '../shaders/chunks.js';
 import { audio } from '../audio/engine.js';
-import { PHOTO_COLS, PHOTO_ROWS, hasPhoto, photoFor, photoTexture } from '../lib/photos.js';
+import { PHOTO_COLS, PHOTO_ROWS, PHOTO_SCALE, hasPhoto, photoFor, photoTexture } from '../lib/photos.js';
 
 const DATA_W = 64;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5)); // 137.5°
@@ -347,7 +347,7 @@ const photoVert = /* glsl */ `
 attribute float aFlower;
 attribute vec3 aBase;
 attribute vec4 aMeta;
-attribute vec4 aCell; // atlas cell, width, height (fractions of a cell), spike
+attribute vec4 aCell; // atlas cell, width, height (fractions of a cell), spike (1) or night glow (2)
 attribute vec4 aTint; // recolour rgb, amount
 attribute float aSize;
 uniform vec2 uAtlas;
@@ -356,6 +356,7 @@ varying vec4 vTint;
 varying vec3 vW;
 varying vec3 vN;
 varying float vBrush;
+varying float vGlow;
 ${WIND}
 ${FLOWER_DATA}
 ${STEM}
@@ -363,7 +364,8 @@ void main() {
   if (distance(aBase, cameraPosition) > uLodFar) HIDE
   vec4 fd = flowerData(aFlower);
   float g = fd.g;
-  float spike = aCell.w;
+  float spike = aCell.w > 0.5 && aCell.w < 1.5 ? 1.0 : 0.0;
+  vGlow = aCell.w > 1.5 ? 1.0 : 0.0;
   float stemH = aMeta.x * grownStem(g);
   vec3 head = stemPoint(aBase, stemH, aMeta.y, spike > 0.5 ? 0.5 : 1.0);
   float grow = smoothstep(0.3, 0.75, g) * lodFade(aBase);
@@ -393,6 +395,8 @@ void main() {
 
 const photoFrag = /* glsl */ `
 uniform sampler2D uPhoto;
+uniform float uDay;
+varying float vGlow;
 varying vec2 vUv;
 varying vec4 vTint;
 varying vec3 vW;
@@ -409,6 +413,7 @@ void main() {
   // The photo already holds its own light and shade; ours only sets the overall level.
   vec3 col = shade(alb * 0.62, vN, vW, 0.9, 0.35);
   col *= 1.0 + vBrush * 0.25;
+  col += alb * vec3(0.75, 0.85, 1.0) * vGlow * (1.0 - uDay) * 0.9; // moonflowers glow softly at night
   gl_FragColor = vec4(fogged(col, vW), 1.0);
   ${OUTPUT}
 }`;
@@ -657,10 +662,10 @@ function buildGeometries(flowers) {
     const sp = SPECIES[f.s];
     const pick = photoFor(f.s, f.v, mulberry32(i * 131 + f.s * 7 + 3));
     if (!pick) return; // size 0 hides it
-    cell.set([pick.cell, pick.w, pick.h, sp.spike ? 1 : 0], i * 4);
+    cell.set([pick.cell, pick.w, pick.h, sp.spike ? 1 : sp.glow ? 2 : 0], i * 4);
     tint.set([...pick.tint, pick.mix], i * 4);
     const across = sp.spike ? f.stemH * 0.55 / pick.h : 2 * sp.len * (sp.layers > 2 ? 0.9 : 1.05) / Math.max(pick.w, pick.h);
-    size[i] = across * f.scale * (sp.photoScale ?? 1);
+    size[i] = across * f.scale * (PHOTO_SCALE[sp.id] ?? 1);
   });
   ph.setAttribute('aCell', IA(cell, 4));
   ph.setAttribute('aTint', IA(tint, 4));

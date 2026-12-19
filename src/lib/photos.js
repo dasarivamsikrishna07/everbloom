@@ -12,7 +12,7 @@ export const PHOTO_ROWS = ATLAS.rows;
 let texture = null;
 export function photoTexture() {
   if (texture) return texture;
-  texture = new TextureLoader().load(`${import.meta.env.BASE_URL}flowers/atlas.png`);
+  texture = new TextureLoader().load(`${import.meta.env.BASE_URL}flowers/atlas.webp`);
   texture.colorSpace = SRGBColorSpace;
   texture.minFilter = LinearMipmapLinearFilter;
   texture.magFilter = LinearFilter;
@@ -27,6 +27,11 @@ for (const [key, cell] of Object.entries(ATLAS.cells)) {
   const mean = new Color().setRGB(cell.mean[0], cell.mean[1], cell.mean[2], SRGBColorSpace);
   (bySpecies[sp] ??= []).push({ ...cell, key, meanLin: mean });
 }
+
+// How big a photographed head is relative to the modelled flower it replaces.
+export const PHOTO_SCALE = { tulip: 0.55, poppy: 0.62, lily: 0.72, daisy: 0.85, cosmos: 0.78, dahlia: 0.85, ranunculus: 0.9, rose: 1, sunflower: 1, peony: 0.85, marigold: 0.9, zinnia: 0.85, moonflower: 0.8 };
+
+const LOOKALIKE = { ranunculus: ['rose', 'peony'], zinnia: ['dahlia'] };
 
 export const hasPhoto = (s) => !!bySpecies[SPECIES[s].id];
 
@@ -44,16 +49,19 @@ const dist = (a, b) => {
  */
 export function photoFor(s, v, rand = Math.random) {
   const sp = SPECIES[s];
-  const list = bySpecies[sp.id];
-  if (!list) return null;
+  const own = bySpecies[sp.id];
+  if (!own) return null;
+  // Similar-looking flowers can lend a photo when a species has none close to a colour.
+  const list = [...own.map((c) => ({ c, pen: 0 })), ...(LOOKALIKE[sp.id] ?? []).flatMap((o) => (bySpecies[o] ?? []).map((c) => ({ c, pen: 0.3 })))];
   const variant = sp.variants[v] ?? sp.variants[0];
   const want = tmp.set(variant[2]).lerp(new Color(variant[1]), 0.4);
   let best = list[0];
   let bd = Infinity;
-  for (const c of list) {
-    const d = dist(c.meanLin, want) + rand() * 0.15; // a little variety between close matches
+  for (const { c, pen } of list) {
+    const d = dist(c.meanLin, want) + pen + rand() * 0.15; // a little variety between close matches
     if (d < bd) { bd = d; best = c; }
   }
+  bd = dist(best.meanLin, want);
   // Recolour keeps the photo's light and shade (its luminance) and takes the hue from the variant.
   const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
   const k = 1 / Math.max(lum(best.meanLin), 0.02);
