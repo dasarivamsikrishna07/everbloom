@@ -22,6 +22,7 @@ the cut-outs derived from CC BY-SA photos are shared under the same licence. Tha
 | daisy | [Leucanthemum superbum 2015-06-20 3302.jpg](https://commons.wikimedia.org/wiki/File:Leucanthemum_superbum_2015-06-20_3302.jpg) | CC BY-SA 4.0 | Salicyna |
 | daisy | [Leucanthemum superbum J2.jpg](https://commons.wikimedia.org/wiki/File:Leucanthemum_superbum_J2.jpg) | CC BY-SA 3.0 | Jamain |
 | daisy (pink; a gerbera) | [Pink Gerbera (5888414978).jpg](https://commons.wikimedia.org/wiki/File:Pink_Gerbera_(5888414978).jpg) | CC BY 2.0 | Scott Wylie from UK |
+| lavender (florets on each bud of the 3D spikes) | [500px photo (25553997).jpeg](https://commons.wikimedia.org/wiki/File:500px_photo_(25553997).jpeg) | CC BY-SA 3.0 | Jolly Yau |
 | lily | [Lily_flower_on_white_background.jpg](https://commons.wikimedia.org/wiki/File:Lily_flower_on_white_background.jpg) | Public domain | Paolo Neo |
 | marigold | [01873jfTagetes erecta French Marigoldfvf 04.jpg](https://commons.wikimedia.org/wiki/File:01873jfTagetes_erecta_French_Marigoldfvf_04.jpg) | CC0 | Judgefloro |
 | moonflower | [Amole, Ipomoea alba I.jpg](https://commons.wikimedia.org/wiki/File:Amole,_Ipomoea_alba_I.jpg) | CC BY-SA 4.0 | Juan Carlos Fonseca Mata |

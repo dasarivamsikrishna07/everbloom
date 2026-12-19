@@ -62,7 +62,7 @@ Weather comes from [Open-Meteo](https://open-meteo.com) (free, no key), and only
 
 ## Flower photos
 
-Fourteen of the fifteen flowers use 50 real photographs from Wikimedia Commons (public domain, CC0, CC BY or CC BY-SA), cut out and packed into `public/flowers/atlas.webp`. Each sits on a 3D stem with modelled leaves; each flower picks at random among the photos close to its colour (half of them mirrored), so beds do not repeat; varieties without a matching photo are recoloured from the closest one, or borrow a look-alike (ranunculus from peonies and roses). Lavender stays modelled in code: its thin spikes look better in 3D than as a flat photo. Photographers and licences: [`public/flowers/CREDITS.md`](public/flowers/CREDITS.md). The cut-outs from CC BY-SA photos are shared under CC BY-SA 4.0.
+All fifteen flowers use 51 real photographs from Wikimedia Commons (public domain, CC0, CC BY or CC BY-SA), cut out and packed into `public/flowers/atlas.webp`. Each sits on a 3D stem with modelled leaves; each flower picks at random among the photos close to its colour (half of them mirrored), so beds do not repeat; varieties without a matching photo are recoloured from the closest one, or borrow a look-alike (ranunculus from peonies and roses). Lavender keeps its 3D spike, and each bud on it is a photographed lavender floret. Photographers and licences: [`public/flowers/CREDITS.md`](public/flowers/CREDITS.md). The cut-outs from CC BY-SA photos are shared under CC BY-SA 4.0.
 
 ## License
 

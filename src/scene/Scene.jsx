@@ -19,9 +19,9 @@ import ReelDirector from './ReelDirector.jsx';
 import Effects from './Effects.jsx';
 
 export const QUALITY = {
-  low: { grass: 90000, flowers: 1500, carpet: 16000, fireflies: 120, trees: 70, terrain: 120, drops: 2500, flakes: 1500 },
-  medium: { grass: 200000, flowers: 3400, carpet: 36000, fireflies: 220, trees: 110, terrain: 170, drops: 4000, flakes: 2500 },
-  high: { grass: 340000, flowers: 5200, carpet: 64000, fireflies: 320, trees: 150, terrain: 220, drops: 6000, flakes: 3500 },
+  low: { grass: 90000, flowers: 2600, carpet: 35000, fireflies: 120, trees: 70, terrain: 120, drops: 2500, flakes: 1500 },
+  medium: { grass: 200000, flowers: 6000, carpet: 80000, fireflies: 220, trees: 110, terrain: 170, drops: 4000, flakes: 2500 },
+  high: { grass: 340000, flowers: 9000, carpet: 140000, fireflies: 320, trees: 150, terrain: 220, drops: 6000, flakes: 3500 },
 };
 
 function Frame() {

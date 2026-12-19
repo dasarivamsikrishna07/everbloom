@@ -33,6 +33,10 @@ export const PHOTO_SCALE = { tulip: 0.55, poppy: 0.62, lily: 0.72, daisy: 0.85, 
 
 const LOOKALIKE = { ranunculus: ['rose', 'peony'], zinnia: ['dahlia'] };
 
+// Lavender florets: photographed whorls that texture each bud of the 3D lavender spike.
+export const BUD_CELLS = (bySpecies.lavbud ?? []).map((c) => [c.i, c.w, c.h]);
+export const BUD_MEAN = (bySpecies.lavbud ?? []).reduce((m, c) => m.add(c.meanLin.clone().multiplyScalar(1 / bySpecies.lavbud.length)), new Color(0, 0, 0));
+
 export const hasPhoto = (s) => !!bySpecies[SPECIES[s].id];
 
 const tmp = new Color();
@@ -47,9 +51,10 @@ const dist = (a, b) => {
  * Picks the photo for a flower: { cell, w, h, tint: [r,g,b], mix }.
  * tint/mix recolour the photo toward the variant when no photo of that colour exists.
  */
-export function photoFor(s, v, rand = Math.random) {
+export function photoFor(s, v, rand = Math.random, far = false) {
   const sp = SPECIES[s];
-  const own = bySpecies[sp.id];
+  // From far off a lavender spike is just a purple tuft, so a floret photo stands in.
+  const own = bySpecies[sp.id] ?? (far && sp.spike ? bySpecies.lavbud : undefined);
   if (!own) return null;
   // Similar-looking flowers can lend a photo when a species has none close to a colour.
   const list = [...own.map((c) => ({ c, pen: 0 })), ...(LOOKALIKE[sp.id] ?? []).flatMap((o) => (bySpecies[o] ?? []).map((c) => ({ c, pen: 0.3 })))];

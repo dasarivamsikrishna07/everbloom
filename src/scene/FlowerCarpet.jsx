@@ -108,13 +108,14 @@ export default function FlowerCarpet({ count = 30000 }) {
     let n = 0;
     let guard = 0;
     while (n < count && guard++ < count * 8) {
-      const rr = 5 + Math.pow(rand(), 0.75) * 95;
+      const rr = 4 + Math.sqrt(rand()) * 96; // even by area, so the hills are as full as the valley
       const a = rand() * Math.PI * 2;
       const x = Math.cos(a) * rr;
       const z = Math.sin(a) * rr;
       // Same plan as the garden: bed colours near, flower-farm stripes out to the hills.
       const plan = gardenAt(x, z);
       if (!plan) continue;
+      if (!plan.bed && rand() < 0.35) continue; // beds are planted more thickly than the fields
       if (rand() > 1 - smoothstep(80, 100, rr) * 0.9) continue;
       const sp = SPECIES[plan.s];
       const vi = plan.v;
@@ -123,7 +124,7 @@ export default function FlowerCarpet({ count = 30000 }) {
       pos.set([x, heightAt(x, z) + lift, z], n * 3);
       col.set([c.r, c.g, c.b], n * 3);
       const size = (sp.id === 'sunflower' ? 0.2 : 0.1) * (0.8 + rand() * 0.5) * (1 + rr * 0.022);
-      const pick = photoFor(plan.s, vi, rand);
+      const pick = photoFor(plan.s, vi, rand, true);
       if (pick) {
         cellA.set([pick.cell, pick.w, pick.h, sp.spike ? 1 : 0], n * 4);
         tintA.set([...pick.tint, pick.mix], n * 4);

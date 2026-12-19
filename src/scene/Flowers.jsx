@@ -13,7 +13,7 @@ import { env, U } from '../state/env.js';
 import { GROW_MS, useStore } from '../state/store.js';
 import { CLOUD_SHADOW, FLOWER_DATA, LIGHT, OUTPUT, WIND } from '../shaders/chunks.js';
 import { audio } from '../audio/engine.js';
-import { PHOTO_COLS, PHOTO_ROWS, PHOTO_SCALE, hasPhoto, photoFor, photoTexture } from '../lib/photos.js';
+import { BUD_CELLS, BUD_MEAN, PHOTO_COLS, PHOTO_ROWS, PHOTO_SCALE, hasPhoto, photoFor, photoTexture } from '../lib/photos.js';
 
 const DATA_W = 64;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5)); // 137.5°
@@ -159,6 +159,12 @@ void main() {
 
 const petalFrag = /* glsl */ `
 uniform float uDay;
+uniform sampler2D uPhoto;
+uniform vec2 uAtlas;
+uniform vec3 uBud0;
+uniform vec3 uBud1;
+uniform vec3 uBudMean;
+uniform float uBudOn;
 varying vec2 vUv;
 varying vec3 vColA;
 varying vec3 vColB;
@@ -213,6 +219,15 @@ void main() {
   }
   if (pattern > 3.5) col = mix(col, vec3(0.02, 0.012, 0.02), smoothstep(0.26, 0.1, v) * smoothstep(0.5, 0.15, abs(u)));
 
+  if (uBudOn > 0.5 && vKind > 1.5) {
+    // Lavender: each bud is a photographed floret, mirrored on alternate buds.
+    vec3 cell = vJit < 0.5 ? uBud0 : uBud1;
+    vec2 cr = vec2(mod(cell.x, uAtlas.x), uAtlas.y - 1.0 - floor(cell.x / uAtlas.x));
+    vec2 q = vec2((fract(vJit * 2.0) < 0.5 ? 1.0 : -1.0) * (vUv.x - 0.5), vUv.y - 0.5);
+    vec4 t = texture2D(uPhoto, (cr + 0.5 + q * cell.yz) / uAtlas);
+    if (t.a < 0.5) discard;
+    col = t.rgb * mix(vec3(1.0), clamp(vColB / max(uBudMean, vec3(0.02)), 0.0, 3.0), 0.6) * 0.66;
+  }
   bool inner = !gl_FrontFacing;
   vec3 n = normalize(inner ? -vN : vN);
   if (vKind < 0.5 && !inner) col = mix(col, col * vec3(0.72, 0.85, 0.62), (1.0 - vOpen) * 0.45 * (1.0 - v));
@@ -361,14 +376,16 @@ ${WIND}
 ${FLOWER_DATA}
 ${STEM}
 void main() {
-  if (distance(aBase, cameraPosition) > uLodFar) HIDE
+  float camD = distance(aBase, cameraPosition);
+  if (camD > 120.0) HIDE
   vec4 fd = flowerData(aFlower);
   float g = fd.g;
   float spike = aCell.w > 0.5 && aCell.w < 1.5 ? 1.0 : 0.0;
   vGlow = aCell.w > 1.5 ? 1.0 : 0.0;
   float stemH = aMeta.x * grownStem(g);
   vec3 head = stemPoint(aBase, stemH, aMeta.y, spike > 0.5 ? 0.5 : 1.0);
-  float grow = smoothstep(0.3, 0.75, g) * lodFade(aBase);
+  // Far away a head grows a little so it still reads as a flower, not a speck.
+  float grow = smoothstep(0.3, 0.75, g) * (1.0 + smoothstep(25.0, 90.0, camD) * 0.8);
   float open = spike > 0.5 ? 1.0 : mix(0.3, 1.0, fd.r);
   vec3 toCam = normalize(cameraPosition - head);
   vec3 side = cross(vec3(0.0, 1.0, 0.0), toCam);
@@ -457,14 +474,14 @@ const HOME_Z = 9.5;
 export function makeWildFlowers(count, seed = 7) {
   const rand = mulberry32(seed);
   const spots = [];
-  for (let z = HOME_Z + 34; z > HOME_Z - 36; z -= BED_STEP) {
+  for (let z = HOME_Z + 34; z > HOME_Z - 52; z -= BED_STEP) {
     const row = Math.round(z / BED_STEP);
     for (let x = -34; x <= 34; x += BED_STEP) {
       // Loose, hand-planted spacing rather than rows.
       const jx = x + (row & 1 ? BED_STEP / 2 : 0) + (rand() - 0.5) * BED_STEP * 0.85;
       const jz = z + (rand() - 0.5) * BED_STEP * 0.85;
       const d = Math.hypot(jx, jz - HOME_Z);
-      if (d > 34 || Math.hypot(jx, jz) > WORLD.meadowRadius) continue;
+      if (d > 50 || Math.hypot(jx, jz) > WORLD.meadowRadius) continue;
       const plan = gardenAt(jx, jz);
       if (!plan) continue;
       if (!plan.bed && rand() > (BED_STEP * BED_STEP) / (FIELD_STEP * FIELD_STEP)) continue;
@@ -546,7 +563,7 @@ function buildGeometries(flowers) {
       aSlot.set([yaw, ring, anchorS, kind], k * 4);
       aShape.set(shape, k * 4);
       aOpen.set(open, k * 4);
-      aLayer.set([sp.shrink ?? 0, sp.tighten ?? 0, nod, kind === KIND.petal && sp.round ? 1 : 0], k * 4);
+      aLayer.set([sp.shrink ?? 0, sp.tighten ?? 0, nod, (kind === KIND.petal && sp.round) || (kind === KIND.bud && BUD_CELLS.length) ? 1 : 0], k * 4);
       aColA.set([a.r, a.g, a.b], k * 3);
       aColB.set([b.r, b.g, b.b], k * 3);
       aStyle.set(style, k * 4);
@@ -559,7 +576,8 @@ function buildGeometries(flowers) {
       for (let b = 0; b < sp.buds; b++) {
         const s = 0.58 + (b / sp.buds) * 0.42;
         const taper = 1 - (b / sp.buds) * 0.45;
-        put(f.rot + b * GOLDEN, 0, s, KIND.bud, [sp.len * taper, sp.width * taper, sp.cup, sp.curl], [sp.closed, sp.open, sp.pow, 0], ca, cb, [0, 0, 0, 0]);
+        const bw = BUD_CELLS.length ? sp.len * 1.35 : sp.width; // photo florets are as wide as they are long
+        put(f.rot + b * GOLDEN, 0, s, KIND.bud, [sp.len * taper * (BUD_CELLS.length ? 1.35 : 1), bw * taper, sp.cup, sp.curl], [sp.closed, sp.open, sp.pow, 0], ca, cb, [0, 0, 0, 0]);
       }
     } else {
       for (let L = 0; L < sp.layers; L++) {
@@ -710,7 +728,13 @@ export default function Flowers({ wildCount = 700 }) {
   useEffect(() => () => { pg.dispose(); pgl.dispose(); sg.dispose(); cg.dispose(); soil.dispose(); ph.dispose(); tex.dispose(); }, [pg, pgl, sg, cg, soil, ph, tex]);
 
   const mats = useMemo(() => {
-    const shared = { ...U, uData: { value: null }, uDataW: { value: DATA_W }, uLodNear: { value: 9 }, uLodFar: { value: 34 } };
+    const b0 = BUD_CELLS[0] ?? [0, 1, 1];
+    const b1 = BUD_CELLS[1] ?? b0;
+    const shared = {
+      ...U, uData: { value: null }, uDataW: { value: DATA_W }, uLodNear: { value: 9 }, uLodFar: { value: 34 },
+      uPhoto: { value: photoTexture() }, uAtlas: { value: [PHOTO_COLS, PHOTO_ROWS] },
+      uBud0: { value: b0 }, uBud1: { value: b1 }, uBudMean: { value: BUD_MEAN }, uBudOn: { value: BUD_CELLS.length ? 1 : 0 },
+    };
     return {
       shared,
       petal: new ShaderMaterial({ uniforms: shared, vertexShader: petalVert, fragmentShader: petalFrag, side: DoubleSide, defines: { LOD_NEAR: '' } }),
