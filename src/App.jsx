@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
+import { PerformanceMonitor } from '@react-three/drei';
 import Scene from './scene/Scene.jsx';
 import Overlay, { ReelStatus } from './ui/Overlay.jsx';
 import { useStore } from './state/store.js';
@@ -102,6 +103,9 @@ export default function App() {
   useKeyboard();
 
   const active = reel.phase !== 'idle';
+  // Render as sharp as the screen allows, stepping down only while frames run slow.
+  const maxDpr = quality === 'high' ? 2 : quality === 'medium' ? 1.5 : 1.25;
+  const [dprCap, setDprCap] = useState(maxDpr);
   let stageStyle;
   if (active) {
     const long = reel.res === 720 ? 1280 : 1920;
@@ -126,11 +130,18 @@ export default function App() {
       <div className="stage" style={stageStyle}>
         <Canvas
           flat
-          dpr={active ? 1 : [1, quality === 'high' ? 2 : 1.5]}
+          dpr={active ? 1 : [1, dprCap]}
           camera={{ fov: 50, near: 0.1, far: 1500, position: [0, 34, 62] }}
           gl={{ antialias: false, powerPreference: 'high-performance', alpha: false }}
           resize={{ offsetSize: true }}
         >
+          <PerformanceMonitor
+            bounds={() => [45, 58]}
+            flipflops={4}
+            onDecline={() => setDprCap((c) => Math.max(1, +(c - 0.25).toFixed(2)))}
+            onIncline={() => setDprCap((c) => Math.min(maxDpr, +(c + 0.25).toFixed(2)))}
+            onFallback={() => setDprCap(1)}
+          />
           <Suspense fallback={null}>
             <Scene quality={quality} />
           </Suspense>

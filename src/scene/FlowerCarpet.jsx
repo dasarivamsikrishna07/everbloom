@@ -3,7 +3,7 @@ import { Color, InstancedBufferAttribute, InstancedBufferGeometry, PlaneGeometry
 import { SPECIES } from '../lib/species.js';
 import { heightAt } from '../lib/terrain.js';
 import { mulberry32, smoothstep } from '../lib/random.js';
-import { fbm } from '../lib/noise.js';
+import { gardenAt } from '../lib/garden.js';
 import { U } from '../state/env.js';
 import { CLOUD_SHADOW, LIGHT, OUTPUT, WIND } from '../shaders/chunks.js';
 
@@ -64,7 +64,6 @@ void main() {
 
 // Forms: 0 rosette (roses, peonies, ranunculus), 1 rayed (daisies, sunflowers, marigolds), 2 open cup.
 const FORM = { rose: 0, peony: 0, ranunculus: 0, dahlia: 1, marigold: 1, daisy: 1, sunflower: 1, zinnia: 1, cornflower: 1 };
-const CARPET = ['rose', 'peony', 'ranunculus', 'cosmos', 'poppy', 'marigold', 'daisy', 'cornflower', 'tulip', 'zinnia', 'lavender', 'dahlia', 'sunflower'];
 
 export default function FlowerCarpet({ count = 30000 }) {
   const { geo, mat } = useMemo(() => {
@@ -77,7 +76,6 @@ export default function FlowerCarpet({ count = 30000 }) {
     const seed = new Float32Array(count * 4);
     const rand = mulberry32(2024);
     const c = new Color();
-    const ids = CARPET.map((id) => SPECIES.findIndex((s) => s.id === id)).filter((i) => i >= 0);
     let n = 0;
     let guard = 0;
     while (n < count && guard++ < count * 8) {
@@ -85,13 +83,12 @@ export default function FlowerCarpet({ count = 30000 }) {
       const a = rand() * Math.PI * 2;
       const x = Math.cos(a) * rr;
       const z = Math.sin(a) * rr;
-      // Drifts: big soft patches of one kind, with gaps of plain grass between them.
-      const drift = fbm(x * 0.035 + 11, z * 0.035 - 4, 3);
-      if (rand() > smoothstep(-0.35, 0.1, drift) * (1 - smoothstep(60, 87, rr) * 0.85)) continue;
-      const cell = Math.floor(fbm(x * 0.022 - 7, z * 0.022 + 3, 2) * 9 + 9);
-      const pick = rand() < 0.8 ? ids[cell % ids.length] : ids[Math.floor(rand() * ids.length)];
-      const sp = SPECIES[pick];
-      const vi = rand() < 0.75 ? (cell * 7) % sp.variants.length : Math.floor(rand() * sp.variants.length);
+      // Same plan as the garden: bed colours near, flower-farm stripes out to the hills.
+      const plan = gardenAt(x, z);
+      if (!plan) continue;
+      if (rand() > 1 - smoothstep(62, 84, rr) * 0.85) continue;
+      const sp = SPECIES[plan.s];
+      const vi = plan.v;
       c.set(sp.variants[vi][2]).lerp(new Color(sp.variants[vi][1]), 0.25);
       const lift = sp.id === 'sunflower' ? 0.9 : 0.28 + rand() * 0.22;
       pos.set([x, heightAt(x, z) + lift, z], n * 3);

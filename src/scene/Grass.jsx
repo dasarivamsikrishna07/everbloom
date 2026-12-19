@@ -5,6 +5,7 @@ import { fbm } from '../lib/noise.js';
 import { mulberry32, smoothstep } from '../lib/random.js';
 import { U } from '../state/env.js';
 import { CLOUD_SHADOW, LIGHT, OUTPUT, WIND } from '../shaders/chunks.js';
+import { gardenAt, PLAN } from '../lib/garden.js';
 
 const SEGMENTS = 4;
 
@@ -95,6 +96,10 @@ export default function Grass({ count = 60000 }) {
       const tz = Math.sin(a) * r;
       // Denser near the middle, thinning up the hills.
       if (rand() > 1 - smoothstep(18, 78, r) * 0.88) continue;
+      const plan = gardenAt(tx, tz);
+      const onPath = !plan && tz <= PLAN.pathFrom + 0.3 && tz >= PLAN.pathTo && (Math.abs(tx) < PLAN.pathHalf + 0.05 || Math.abs(tz - PLAN.crossZ) < PLAN.crossHalf + 0.05);
+      if (onPath) continue;
+      if (plan?.bed && rand() < 0.8) continue; // beds are mostly soil and flowers
       const patch = fbm(tx * 0.09 + 2, tz * 0.09 - 6, 3) * 0.5 + 0.5;
       const tuftH = 0.14 + patch * 0.3 + rand() * 0.12;
       const blades = 5 + Math.floor(rand() * 9);

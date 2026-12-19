@@ -6,7 +6,9 @@ A living 3D garden in your browser, under your real sky.
 - **Every flower is made by code.** No images. Each petal's shape, cup, curl and opening comes from a few numbers in a shader. Day flowers close at dusk, Moonflowers open at night and glow, and rain makes them half close.
 - **Wake them up.** Move over the meadow and the flowers open, each with a soft chime.
 - **Garden for real.** Fifteen flowers (rose, tulip, sunflower, lavender, daisy, poppy, lily, peony, marigold, cornflower, moonflower, ranunculus, cosmos, dahlia, zinnia), most in several colours. Click to plant one, drag to plant a row or a bed, water them to grow faster, or dig them up. A seed sprouts, buds and blooms over a minute, or over three real days. Your garden is saved in the browser.
-- **A living valley.** A carpet of flowers runs to the hills, grass grows in mixed tufts, the moon rises over the valley at night and fireflies come out.
+- **A designed garden.** A gravel path runs away from you between beds of one flower and one colour each (red and pink roses, lavender, tulips, peonies, ranunculus, cosmos, dahlias, sunflowers at the back), and beyond them stripes of flowers run to the hills like a flower farm. The grass grows in mixed tufts, the moon rises over the valley at night and fireflies come out.
+- **Words in the stars, with hearts.** Write a message ("for you" to start) in handwriting or bold letters; hearts drawn in stars and a little stardust gather around it.
+- **Fast.** Flowers near you are drawn in full detail, further ones more simply, and the far valley is a light flower carpet, so it stays smooth while rendering as sharp as your screen allows.
 - **Write it in the stars.** Type a message. Petals lift off the flowers and rise into the night sky, then settle as stars that spell it out, joined like a constellation.
 - **Share a link.** The whole garden and your message fit inside the URL. Nothing is uploaded.
 - **Make a video.** Record a 20-second film (portrait 9:16 for reels, or landscape 16:9) straight from the browser, with sound.

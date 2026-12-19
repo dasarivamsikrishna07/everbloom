@@ -50,7 +50,8 @@ export default function SkyController() {
     } else if (env.starsOverride > 0) {
       const o = env.starsOverride;
       elev = lerp(elev, Math.min(elev, -14), o);
-      mElev = lerp(mElev, Math.max(mElev, 24), o);
+      mElev = lerp(mElev, 33, o); // clear of the message: high, to the right
+      mAz = lerp(mAz, 27, o);
     }
 
     const k = env.reelSky || first ? 1 : 1 - Math.exp(-dt * 3);

@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/bricolage-grotesque/standard.css'; // weight + width + optical size
+import '@fontsource/dancing-script/700.css'; // handwriting for messages in the stars
 import './styles.css';
 import App from './App.jsx';
 

@@ -5,6 +5,7 @@ import { fbm } from '../lib/noise.js';
 import { smoothstep } from '../lib/random.js';
 import { U } from '../state/env.js';
 import { CLOUD_SHADOW, LIGHT, OUTPUT } from '../shaders/chunks.js';
+import { GARDEN_GLSL } from '../lib/garden.js';
 
 const vert = /* glsl */ `
 attribute vec3 color;
@@ -25,9 +26,27 @@ varying vec3 vN;
 varying vec3 vW;
 ${LIGHT}
 ${CLOUD_SHADOW}
+${GARDEN_GLSL}
 void main() {
   gSunVis = cloudShadow(vW);
-  vec3 col = shade(vColor, normalize(vN), vW, 0.2, 0.0);
+  vec3 alb = vColor;
+  vec2 q = vW.xz;
+  float path = gardenPath(q);
+  float bed = gardenBed(q);
+  // Gravel: rounded pebbles of a few sizes and tints, darker in the gaps between them.
+  float p1 = csNoise(q * 52.0);
+  float p2 = csNoise(q * 118.0 + 13.0);
+  float pebble = smoothstep(0.42, 0.62, p1 * 0.6 + p2 * 0.4);
+  vec3 stone = mix(vec3(0.30, 0.27, 0.23), vec3(0.40, 0.36, 0.31), csNoise(q * 31.0 + 4.0));
+  stone = mix(stone, vec3(0.36, 0.31, 0.26), smoothstep(0.6, 0.9, csNoise(q * 70.0 - 7.0)) * 0.5);
+  vec3 gravel = mix(stone * 0.7, stone, pebble);
+  // Soil: dark crumbly earth with clods and bits of mulch.
+  float clod = csNoise(q * 18.0) * 0.55 + csNoise(q * 47.0 + 3.0) * 0.45;
+  vec3 soil = mix(vec3(0.055, 0.036, 0.024), vec3(0.13, 0.088, 0.055), smoothstep(0.3, 0.8, clod));
+  soil = mix(soil, vec3(0.19, 0.13, 0.07), smoothstep(0.78, 0.86, csNoise(q * 33.0 + 9.0)) * 0.7);
+  alb = mix(alb, soil, bed * 0.92);
+  alb = mix(alb, gravel, path);
+  vec3 col = shade(alb, normalize(vN), vW, 0.2, 0.0);
   col = fogged(col, vW);
   gl_FragColor = vec4(col, 1.0);
   ${OUTPUT}

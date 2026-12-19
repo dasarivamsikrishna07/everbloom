@@ -18,7 +18,9 @@ export const useStore = create((set, get) => ({
   variants: saved.variants && typeof saved.variants === 'object' ? saved.variants : {}, // species id → colour index
   plants: Array.isArray(saved.plants) ? saved.plants.filter((p) => p.s < SPECIES.length) : [],
   growMode: saved.growMode === 'real' ? 'real' : 'fast',
-  message: typeof saved.message === 'string' ? saved.message : 'goodnight',
+  message: typeof saved.message === 'string' ? saved.message : 'for you',
+  starStyle: { script: saved.starStyle?.script ?? true, hearts: saved.starStyle?.hearts ?? true },
+  setStarStyle: (patch) => { set((s) => ({ starStyle: { ...s.starStyle, ...patch } })); persist(); },
   visiting: null, // { plants, message } when opened from a share link
 
   sky: {
@@ -140,6 +142,7 @@ function persist() {
     variants: s.variants,
     growMode: s.growMode,
     message: s.message,
+    starStyle: s.starStyle,
     location: s.sky.location,
     hintDismissed: s.hintDismissed,
   });

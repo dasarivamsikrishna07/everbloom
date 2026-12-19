@@ -16,13 +16,14 @@
 // variants  [name, base colour, tip colour]
 // pattern   0 plain, 1 freckles, 2 fringed tip, 3 veins, 4 dark blotch at the base, 5 notched tip
 // ruffle    wavy petal edges (0 smooth … 1 frilly)
+// round     broad petals with rounded tops        sepals     green sepals under the head
 // leaves    count + size multiplier
 // note      index into the chime scale
 
 export const SPECIES = [
   {
-    id: 'rose', name: 'Rose', petals: 5, layers: 7, golden: true, len: 0.09, width: 0.088, pow: 1.8,
-    cup: 0.85, roll: 0.5, curl: -0.5, closed: 0.02, open: 1.0, shrink: 0.085, tighten: 0.15, closes: false, ruffle: 0.06,
+    id: 'rose', name: 'Rose', round: true, sepals: 5, petals: 5, layers: 7, golden: true, len: 0.09, width: 0.088, pow: 1.8,
+    cup: 0.9, roll: 0.55, curl: -0.45, closed: 0.02, open: 0.95, shrink: 0.08, tighten: 0.24, closes: false, ruffle: 0.06,
     center: '#7a0d1c', centerSize: 0.01, stem: [0.48, 0.72], pattern: 0, leaves: 3, leafScale: 0.85, note: 0,
     variants: [
       ['Red', '#4d0612', '#c4102a'], ['Pink', '#b8476c', '#f79bb5'], ['White', '#d6cfbf', '#fffaf2'],
@@ -30,7 +31,7 @@ export const SPECIES = [
     ],
   },
   {
-    id: 'tulip', name: 'Tulip', ruffle: 0.05, petals: 3, layers: 2, golden: false, len: 0.11, width: 0.075, pow: 1.35,
+    id: 'tulip', name: 'Tulip', round: true, ruffle: 0.05, petals: 3, layers: 2, golden: false, len: 0.11, width: 0.075, pow: 1.35,
     cup: 0.8, roll: 0.12, curl: -0.4, closed: 0.03, open: 0.45, shrink: 0.03, tighten: 0.12, closes: true,
     center: '#e0cc63', centerSize: 0.014, stem: [0.38, 0.56], pattern: 0, leaves: 2, leafScale: 1.6, note: 1,
     variants: [
@@ -57,7 +58,7 @@ export const SPECIES = [
     variants: [['White', '#e8e0c8', '#fffdf6'], ['Blush', '#e9b8c4', '#fff1f4']],
   },
   {
-    id: 'poppy', name: 'Poppy', ruffle: 0.5, petals: 4, layers: 1, golden: false, len: 0.14, width: 0.14, pow: 1.6,
+    id: 'poppy', name: 'Poppy', round: true, ruffle: 0.5, petals: 4, layers: 1, golden: false, len: 0.14, width: 0.14, pow: 1.6,
     cup: 0.5, roll: 0.2, curl: -0.5, closed: 0.12, open: 1.0, shrink: 0, tighten: 0, closes: true,
     center: '#1c1418', centerSize: 0.028, stem: [0.48, 0.78], pattern: 4, leaves: 2, leafScale: 0.8, note: 5,
     variants: [['Red', '#7a0b0b', '#e8321e'], ['Orange', '#b9440b', '#ff9a1f'], ['Pink', '#b23a62', '#ff8ab0']],
@@ -69,7 +70,7 @@ export const SPECIES = [
     variants: [['Pink', '#fff3ee', '#f08aae'], ['Tiger', '#e0661a', '#ffa040'], ['White', '#eef0e6', '#ffffff']],
   },
   {
-    id: 'peony', name: 'Peony', petals: 7, layers: 6, ruffle: 0.25, golden: true, len: 0.12, width: 0.1, pow: 1.5,
+    id: 'peony', name: 'Peony', round: true, petals: 7, layers: 6, ruffle: 0.25, golden: true, len: 0.12, width: 0.1, pow: 1.5,
     cup: 0.85, roll: 0.25, curl: -0.3, closed: 0.08, open: 1.05, shrink: 0.1, tighten: 0.16, closes: false,
     center: '#ffe08a', centerSize: 0.016, stem: [0.42, 0.62], pattern: 0, leaves: 3, leafScale: 1.1, note: 7,
     variants: [['Pink', '#f2b6c6', '#e5648e'], ['Coral', '#ffcbb8', '#ff7b62'], ['Cream', '#f4ead8', '#fffaf0']],
@@ -87,13 +88,13 @@ export const SPECIES = [
     variants: [['Blue', '#22319a', '#6f8cff'], ['Violet', '#46207a', '#a77bff']],
   },
   {
-    id: 'moonflower', name: 'Moonflower', ruffle: 0.3, petals: 5, layers: 1, golden: false, len: 0.11, width: 0.085, pow: 1.4,
+    id: 'moonflower', name: 'Moonflower', round: true, ruffle: 0.3, petals: 5, layers: 1, golden: false, len: 0.11, width: 0.085, pow: 1.4,
     cup: 0.45, roll: 0.15, curl: -0.25, closed: 0.06, open: 1.05, shrink: 0, tighten: 0, closes: false, night: true,
     center: '#fff1a6', centerSize: 0.016, stem: [0.32, 0.5], pattern: 3, glow: 0.7, leaves: 2, leafScale: 1.2, note: 10,
     variants: [['Moon white', '#dfeaf7', '#ffffff']],
   },
   {
-    id: 'ranunculus', name: 'Ranunculus', petals: 6, layers: 9, golden: true, len: 0.07, width: 0.075, pow: 1.9,
+    id: 'ranunculus', name: 'Ranunculus', round: true, petals: 6, layers: 9, golden: true, len: 0.07, width: 0.075, pow: 1.9,
     cup: 1.0, roll: 0.05, curl: -0.35, closed: 0.03, open: 1.0, shrink: 0.075, tighten: 0.1, closes: false, ruffle: 0.1,
     center: '#5f7a2a', centerSize: 0.008, stem: [0.36, 0.55], pattern: 0, leaves: 2, leafScale: 0.8, note: 11,
     variants: [['Orange', '#d4541a', '#ffa66b'], ['Coral', '#d9475a', '#ff9b9b'], ['Blush', '#e8a0a8', '#fff0ee'], ['Butter', '#e0b430', '#fff2a8']],
@@ -118,4 +119,4 @@ export const SPECIES = [
   },
 ];
 
-export const LEAF = { len: 0.16, width: 0.034, pow: 1.0, cup: 0.45, curl: 0.95, angle: 1.0, base: '#2a5225', tip: '#5f9140' };
+export const LEAF = { len: 0.16, width: 0.034, pow: 1.0, cup: 0.45, curl: 0.95, angle: 1.0, base: '#1f421c', tip: '#4a7a31' };

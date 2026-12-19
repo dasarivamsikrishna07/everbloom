@@ -7,6 +7,7 @@ import {
 } from 'three';
 import { SPECIES, LEAF } from '../lib/species.js';
 import { heightAt, WORLD } from '../lib/terrain.js';
+import { gardenAt } from '../lib/garden.js';
 import { clamp, lerp, mulberry32, smoothstep } from '../lib/random.js';
 import { env, U } from '../state/env.js';
 import { GROW_MS, useStore } from '../state/store.js';
@@ -21,6 +22,11 @@ const KIND = { petal: 0, leaf: 1, bud: 2 };
 
 const STEM = /* glsl */ `
 uniform vec3 uSunDir;
+uniform float uLodNear;
+uniform float uLodFar;
+// Flowers past uLodFar are left to the flower carpet; they shrink away before that.
+float lodFade(vec3 base) { return 1.0 - smoothstep(uLodFar - 6.0, uLodFar, distance(base, cameraPosition)); }
+#define HIDE { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
 vec3 stemPoint(vec3 base, float stemH, float phase, float s) {
   return base + vec3(0.0, stemH * s, 0.0) + windOffset(base, phase) * stemH * s * s;
 }
@@ -48,7 +54,7 @@ attribute vec4 aMeta;   // stemH, phase, scale, nod seed
 attribute vec4 aSlot;   // yaw, ring, anchor on stem (0..1), kind (0 petal, 1 leaf, 2 bud)
 attribute vec4 aShape;  // length, width, cup, curl
 attribute vec4 aOpen;   // closed angle, open angle, width power, roll
-attribute vec3 aLayer;  // shrink per ring, tighten per ring, nod angle
+attribute vec4 aLayer;  // shrink per ring, tighten per ring, nod angle, rounded petal
 attribute vec3 aColA;
 attribute vec3 aColB;
 attribute vec4 aStyle;  // pattern, glow, faces sun, ruffle
@@ -62,12 +68,21 @@ varying float vOpen;
 varying float vBrush;
 varying float vKind;
 varying float vRing;
+varying float vRound;
+varying float vJit;
 ${WIND}
 ${FLOWER_DATA}
 ${STEM}
 vec3 rotY(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c); }
 
 void main() {
+  float camD = distance(aBase, cameraPosition);
+#ifdef LOD_NEAR
+  if (camD > uLodNear) HIDE                       // the detailed petals, close to the eye
+#else
+  if (camD <= uLodNear || camD > uLodFar) HIDE    // simpler petals further out
+  if (aSlot.w > 0.5 && aSlot.w < 1.5 && camD > uLodNear * 2.2) HIDE // far leaves are lost in the grass
+#endif
   vec4 fd = flowerData(aFlower);
   float g = fd.g;
   float kind = aSlot.w;
@@ -77,7 +92,7 @@ void main() {
   float growHead = smoothstep(0.3, 0.75, g);
   float growLeaf = smoothstep(0.06, 0.45, g);
   float growBud = smoothstep(0.35, 0.8, g);
-  float grow = (kind < 0.5 ? growHead : kind < 1.5 ? growLeaf : growBud) * aMeta.z;
+  float grow = (kind < 0.5 ? growHead : kind < 1.5 ? growLeaf : growBud) * aMeta.z * lodFade(aBase);
 
   float ring = aSlot.y;
   float lScale = max(1.0 - ring * aLayer.x, 0.3);
@@ -89,7 +104,8 @@ void main() {
   float u = uv.x - 0.5;
   float v = uv.y;
   float len = aShape.x * lScale;
-  float w = aShape.y * lScale * sqrt(max(sin(3.14159265 * pow(v, aOpen.z)), 0.0));
+  // Rounded petals are carved in the fragment shader, so their quad keeps its full width.
+  float w = aShape.y * lScale * (aLayer.w > 0.5 ? 1.0 : sqrt(max(sin(3.14159265 * pow(v, aOpen.z)), 0.0)));
 
   // A petal whose angle from vertical grows linearly along its length, integrated exactly.
   float th = theta0 + curl * v;
@@ -131,6 +147,8 @@ void main() {
   vW = wp;
   vStyle = aStyle.xyz;
   vRing = aSlot.y;
+  vRound = aLayer.w * isHead;
+  vJit = fract(sin(aSlot.x * 12.9898 + aSlot.y * 4.1) * 43758.5453);
   vOpen = o;
   vBrush = fd.b;
   vKind = kind;
@@ -150,6 +168,8 @@ varying float vOpen;
 varying float vBrush;
 varying float vKind;
 varying float vRing;
+varying float vRound;
+varying float vJit;
 ${LIGHT}
 ${CLOUD_SHADOW}
 float h21(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
@@ -157,6 +177,12 @@ void main() {
   float u = vUv.x - 0.5;
   float v = vUv.y;
   float pattern = vStyle.x;
+  if (vRound > 0.5) {
+    // Broad petal with a rounded top and a narrow base, like a rose or peony petal.
+    float t = v > 0.6 ? (v - 0.6) / 0.4 : (0.6 - v) / 0.6;
+    float hw = 0.5 * sqrt(max(1.0 - t * t, 0.0)) + 0.04 * (1.0 - v);
+    if (abs(u) > hw) discard;
+  }
 
   if (pattern > 1.5 && pattern < 2.5 && v > 0.76) { // fringed tips
     float teeth = abs(fract(vUv.x * 4.0) - 0.5) * 2.0;
@@ -177,6 +203,7 @@ void main() {
     col *= 1.0 - veins * 0.07 * (1.0 - v * 0.6);                        // fine veins
     col *= mix(1.0, 0.88, smoothstep(0.4, 0.5, abs(u)) * smoothstep(0.25, 0.9, v)); // slightly deeper rims
     col *= 1.0 - min(vRing * 0.045, 0.3);                               // inner rings sit in shade
+    col *= 0.9 + 0.2 * vJit;                                            // no two petals quite alike
   }
   if (pattern > 2.5 && pattern < 3.5) col *= 1.0 - 0.12 * smoothstep(0.75, 1.0, cos(u * 46.0)) * (1.0 - v);
   if (pattern > 0.5 && pattern < 1.5 && v > 0.12 && v < 0.55) {
@@ -218,10 +245,11 @@ ${WIND}
 ${FLOWER_DATA}
 ${STEM}
 void main() {
+  if (distance(aBase, cameraPosition) > uLodFar) HIDE
   float g = flowerData(aFlower).g;
   float s = position.y;
   float stemH = aMeta.x * grownStem(g);
-  float radius = mix(0.009, 0.0055, s) * aMeta.z * (0.55 + aMeta.x * 0.55);
+  float radius = mix(0.009, 0.0055, s) * aMeta.z * (0.55 + aMeta.x * 0.55) * lodFade(aBase);
   vec3 wp = stemPoint(aBase, stemH, aMeta.y, s) + vec3(position.x, 0.0, position.z) * radius;
   vN = normalize(vec3(position.x, 0.0, position.z));
   vW = wp;
@@ -261,11 +289,12 @@ ${WIND}
 ${FLOWER_DATA}
 ${STEM}
 void main() {
+  if (distance(aBase, cameraPosition) > uLodFar) HIDE
   vec4 fd = flowerData(aFlower);
   float g = fd.g;
   float stemH = aMeta.x * grownStem(g);
   vec3 head = stemPoint(aBase, stemH, aMeta.y, 1.0);
-  float grow = smoothstep(0.3, 0.75, g) * aMeta.z * mix(0.3, 1.0, fd.r); // tucks away as the head closes
+  float grow = smoothstep(0.3, 0.75, g) * aMeta.z * mix(0.3, 1.0, fd.r) * lodFade(aBase); // tucks away as the head closes
   float flat_ = aCenter.w > 0.5 ? 0.22 : 0.5;
   vec3 local = position * vec3(1.0, flat_, 1.0) * aCenter.x + vec3(0.0, 0.008, 0.0);
   vec3 axis = nodAxis(aMeta.w, aCenter.z);
@@ -342,41 +371,41 @@ void main() {
 
 // ── Flower records ─────────────────────────────────────────────────────────────────────────
 
-// Wild meadow mix: weights per species (patches of one kind, like a real meadow).
-const WILD_WEIGHTS = { rose: 16, tulip: 8, sunflower: 3, lavender: 7, daisy: 9, poppy: 9, lily: 5, peony: 10, marigold: 10, cornflower: 7, moonflower: 3, ranunculus: 10, cosmos: 12, dahlia: 7, zinnia: 7 };
-const WEIGHTS = SPECIES.map((s) => WILD_WEIGHTS[s.id] ?? 5);
-const WEIGHT_SUM = WEIGHTS.reduce((a, b) => a + b, 0);
-function weightedSpecies(r) {
-  let t = r * WEIGHT_SUM;
-  for (let i = 0; i < WEIGHTS.length; i++) { t -= WEIGHTS[i]; if (t <= 0) return i; }
-  return 0;
-}
-const cellHash = (cx, cz, salt) => mulberry32((cx * 73856093) ^ (cz * 19349663) ^ salt)();
+// The garden: flowers in staggered rows inside each bed, sparser in the fields beyond.
+// The nearest ones are kept when there are more places than the quality tier allows.
+const BED_STEP = 0.46;
+const FIELD_STEP = 0.66;
+const HOME_Z = 9.5;
 
 export function makeWildFlowers(count, seed = 7) {
   const rand = mulberry32(seed);
+  const spots = [];
+  for (let z = HOME_Z + 1.5; z > HOME_Z - 36; z -= BED_STEP) {
+    const row = Math.round(z / BED_STEP);
+    for (let x = -26; x <= 26; x += BED_STEP) {
+      const jx = x + (row & 1 ? BED_STEP / 2 : 0) + (rand() - 0.5) * 0.14;
+      const jz = z + (rand() - 0.5) * 0.14;
+      const d = Math.hypot(jx, jz - HOME_Z);
+      if (d > 34 || Math.hypot(jx, jz) > WORLD.meadowRadius) continue;
+      const plan = gardenAt(jx, jz);
+      if (!plan) continue;
+      if (!plan.bed && rand() > (BED_STEP * BED_STEP) / (FIELD_STEP * FIELD_STEP)) continue;
+      spots.push({ plan, x: jx, z: jz, d });
+    }
+  }
+  spots.sort((p, q) => p.d - q.d);
   const out = [];
-  let guard = 0;
-  while (out.length < count && guard++ < count * 40) {
-    const r = Math.pow(rand(), 0.72) * WORLD.meadowRadius;
-    const a = rand() * Math.PI * 2;
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r;
-    const cx = Math.floor(x / 5);
-    const cz = Math.floor(z / 5);
-    if (rand() > 0.35 + cellHash(cx, cz, 5) * 0.9) continue; // some patches are dense, some sparse
-    const s = rand() < 0.72 ? weightedSpecies(cellHash(cx, cz, 11)) : weightedSpecies(rand());
-    const nv = SPECIES[s].variants.length;
-    const v = rand() < 0.7 ? Math.floor(cellHash(cx, cz, 23) * nv) : Math.floor(rand() * nv);
-    if (SPECIES[s].spike) {
-      const n = 4 + Math.floor(rand() * 5); // lavender grows in clumps
-      for (let k = 0; k < n && out.length < count; k++) {
+  for (const { plan, x, z } of spots) {
+    if (out.length >= count) break;
+    if (SPECIES[plan.s].spike) {
+      // Lavender grows as a clump of stems.
+      for (let k = 0; k < 3 && out.length < count; k++) {
         const ang = rand() * 6.283;
-        const d = Math.sqrt(rand()) * 0.28;
-        out.push(flowerRecord(s, v, x + Math.cos(ang) * d, z + Math.sin(ang) * d, rand, null));
+        const r = Math.sqrt(rand()) * 0.12;
+        out.push(flowerRecord(plan.s, plan.v, x + Math.cos(ang) * r, z + Math.sin(ang) * r, rand, null));
       }
     } else {
-      out.push(flowerRecord(s, v, x, z, rand, null));
+      out.push(flowerRecord(plan.s, plan.v, x, z, rand, null));
     }
   }
   return out;
@@ -407,20 +436,20 @@ const IA = (arr, size) => new InstancedBufferAttribute(arr, size);
 
 function instancesFor(sp) {
   const leaves = sp.leaves ?? 2;
-  return (sp.spike ? sp.buds : sp.petals * sp.layers) + leaves;
+  return (sp.spike ? sp.buds : sp.petals * sp.layers) + leaves + (sp.sepals ?? 0);
 }
 
 function buildGeometries(flowers) {
   const count = flowers.reduce((n, f) => n + instancesFor(SPECIES[f.s]), 0);
   const N = flowers.length;
 
-  const plane = new PlaneGeometry(1, 1, 6, 10);
+  const plane = new PlaneGeometry(1, 1, 8, 14);
   const pg = new InstancedBufferGeometry();
   pg.index = plane.index;
   pg.setAttribute('position', plane.attributes.position);
   pg.setAttribute('uv', plane.attributes.uv);
   const A = (size) => new Float32Array(count * size);
-  const aFlower = A(1), aBase = A(3), aMeta = A(4), aSlot = A(4), aShape = A(4), aOpen = A(4), aLayer = A(3), aColA = A(3), aColB = A(3), aStyle = A(4);
+  const aFlower = A(1), aBase = A(3), aMeta = A(4), aSlot = A(4), aShape = A(4), aOpen = A(4), aLayer = A(4), aColA = A(3), aColB = A(3), aStyle = A(4);
   const leafA = linear(LEAF.base);
   const leafB = linear(LEAF.tip);
   let k = 0;
@@ -438,7 +467,7 @@ function buildGeometries(flowers) {
       aSlot.set([yaw, ring, anchorS, kind], k * 4);
       aShape.set(shape, k * 4);
       aOpen.set(open, k * 4);
-      aLayer.set([sp.shrink ?? 0, sp.tighten ?? 0, nod], k * 3);
+      aLayer.set([sp.shrink ?? 0, sp.tighten ?? 0, nod, kind === KIND.petal && sp.round ? 1 : 0], k * 4);
       aColA.set([a.r, a.g, a.b], k * 3);
       aColB.set([b.r, b.g, b.b], k * 3);
       aStyle.set(style, k * 4);
@@ -462,6 +491,10 @@ function buildGeometries(flowers) {
         }
       }
     }
+    for (let k = 0; k < (sp.sepals ?? 0); k++) {
+      // Small green sepals folded back under the head.
+      put(f.rot + (k / sp.sepals) * Math.PI * 2 + 0.3, 0, 0.985, KIND.leaf, [sp.len * 0.55, 0.011, 0.3, 0.5], [2.1, 2.1, 1.0, 0], leafA, leafB, [0, 0, 0, 0]);
+    }
     const leaves = sp.leaves ?? 2;
     const ls = sp.leafScale ?? 1;
     for (let l = 0; l < leaves; l++) {
@@ -477,7 +510,7 @@ function buildGeometries(flowers) {
   pg.setAttribute('aSlot', IA(aSlot, 4));
   pg.setAttribute('aShape', IA(aShape, 4));
   pg.setAttribute('aOpen', IA(aOpen, 4));
-  pg.setAttribute('aLayer', IA(aLayer, 3));
+  pg.setAttribute('aLayer', IA(aLayer, 4));
   pg.setAttribute('aColA', IA(aColA, 3));
   pg.setAttribute('aColB', IA(aColB, 3));
   pg.setAttribute('aStyle', IA(aStyle, 4));
@@ -530,7 +563,15 @@ function buildGeometries(flowers) {
   soil.setAttribute('aBase', IA(sb, 3));
   soil.setAttribute('aSize', IA(ss, 1));
   soil.instanceCount = planted.length;
-  return { pg, sg, cg, soil };
+  // The same petals with far fewer vertices, drawn for flowers further from the eye.
+  const lowPlane = new PlaneGeometry(1, 1, 2, 4);
+  const pgl = new InstancedBufferGeometry();
+  pgl.index = lowPlane.index;
+  pgl.setAttribute('position', lowPlane.attributes.position);
+  pgl.setAttribute('uv', lowPlane.attributes.uv);
+  for (const [name, attr] of Object.entries(pg.attributes)) if (name !== 'position' && name !== 'uv') pgl.setAttribute(name, attr);
+  pgl.instanceCount = count;
+  return { pg, pgl, sg, cg, soil };
 }
 
 // ── Component ──────────────────────────────────────────────────────────────────────────────
@@ -548,7 +589,7 @@ export default function Flowers({ wildCount = 700 }) {
   env.flowers = flowers; // the constellation lifts its petals from these
 
   const state = useRef({ open: new Float32Array(0), brush: new Float32Array(0), lastChime: 0 });
-  const { pg, sg, cg, soil, tex } = useMemo(() => {
+  const { pg, pgl, sg, cg, soil, tex } = useMemo(() => {
     const geos = buildGeometries(flowers);
     const H = Math.max(1, Math.ceil(flowers.length / DATA_W));
     const t = new DataTexture(new Float32Array(DATA_W * H * 4), DATA_W, H, RGBAFormat, FloatType);
@@ -567,13 +608,14 @@ export default function Flowers({ wildCount = 700 }) {
     return { ...geos, tex: t };
   }, [flowers]);
 
-  useEffect(() => () => { pg.dispose(); sg.dispose(); cg.dispose(); soil.dispose(); tex.dispose(); }, [pg, sg, cg, soil, tex]);
+  useEffect(() => () => { pg.dispose(); pgl.dispose(); sg.dispose(); cg.dispose(); soil.dispose(); tex.dispose(); }, [pg, pgl, sg, cg, soil, tex]);
 
   const mats = useMemo(() => {
-    const shared = { ...U, uData: { value: null }, uDataW: { value: DATA_W } };
+    const shared = { ...U, uData: { value: null }, uDataW: { value: DATA_W }, uLodNear: { value: 9 }, uLodFar: { value: 34 } };
     return {
       shared,
-      petal: new ShaderMaterial({ uniforms: shared, vertexShader: petalVert, fragmentShader: petalFrag, side: DoubleSide }),
+      petal: new ShaderMaterial({ uniforms: shared, vertexShader: petalVert, fragmentShader: petalFrag, side: DoubleSide, defines: { LOD_NEAR: '' } }),
+      petalFar: new ShaderMaterial({ uniforms: shared, vertexShader: petalVert, fragmentShader: petalFrag, side: DoubleSide }),
       stem: new ShaderMaterial({ uniforms: shared, vertexShader: stemVert, fragmentShader: stemFrag }),
       center: new ShaderMaterial({ uniforms: shared, vertexShader: centerVert, fragmentShader: centerFrag }),
       soil: new ShaderMaterial({
@@ -640,6 +682,7 @@ export default function Flowers({ wildCount = 700 }) {
       <mesh geometry={soil} material={mats.soil} frustumCulled={false} renderOrder={1} />
       <mesh geometry={sg} material={mats.stem} frustumCulled={false} />
       <mesh geometry={pg} material={mats.petal} frustumCulled={false} />
+      <mesh geometry={pgl} material={mats.petalFar} frustumCulled={false} />
       <mesh geometry={cg} material={mats.center} frustumCulled={false} />
     </group>
   );

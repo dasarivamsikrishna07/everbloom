@@ -91,7 +91,7 @@ export default function ReelDirector() {
     camera.lookAt(lookV);
     if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
 
-    env.reelSky = { elev: elevAt(t), az: 320, moonElev: 40, moonAz: 352 };
+    env.reelSky = { elev: elevAt(t), az: 320, moonElev: 33, moonAz: 27 };
 
     // Wake the flowers just ahead of the camera as it passes.
     ahead.copy(lookV).sub(camera.position).setY(0).normalize().multiplyScalar(2.5).add(camera.position);

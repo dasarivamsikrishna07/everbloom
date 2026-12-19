@@ -19,9 +19,9 @@ import ReelDirector from './ReelDirector.jsx';
 import Effects from './Effects.jsx';
 
 export const QUALITY = {
-  low: { grass: 30000, flowers: 700, carpet: 14000, fireflies: 120, trees: 70, terrain: 120, drops: 2500, flakes: 1500 },
-  medium: { grass: 70000, flowers: 1500, carpet: 32000, fireflies: 220, trees: 110, terrain: 170, drops: 4000, flakes: 2500 },
-  high: { grass: 130000, flowers: 2600, carpet: 60000, fireflies: 320, trees: 150, terrain: 220, drops: 6000, flakes: 3500 },
+  low: { grass: 30000, flowers: 1100, carpet: 16000, fireflies: 120, trees: 70, terrain: 120, drops: 2500, flakes: 1500 },
+  medium: { grass: 70000, flowers: 2300, carpet: 36000, fireflies: 220, trees: 110, terrain: 170, drops: 4000, flakes: 2500 },
+  high: { grass: 130000, flowers: 3600, carpet: 64000, fireflies: 320, trees: 150, terrain: 220, drops: 6000, flakes: 3500 },
 };
 
 function Frame() {
@@ -33,19 +33,23 @@ function Frame() {
   return null;
 }
 
+// ?off=grass,carpet,... hides layers, for measuring what each one costs.
+const OFF = new Set((new URLSearchParams(window.location.search).get('off') ?? '').split(','));
+const on = (name) => !OFF.has(name);
+
 export default function Scene({ quality }) {
   const q = QUALITY[quality];
   return (
     <>
       <SkyController />
       <Frame />
-      <Sky />
-      <Terrain segments={q.terrain} />
-      <Grass count={q.grass} />
-      <Trees count={q.trees} />
-      <Flowers wildCount={q.flowers} />
-      <FlowerCarpet count={q.carpet} />
-      <Fireflies count={q.fireflies} />
+      {on('sky') && <Sky />}
+      {on('terrain') && <Terrain segments={q.terrain} />}
+      {on('grass') && <Grass count={q.grass} />}
+      {on('trees') && <Trees count={q.trees} />}
+      {on('flowers') && <Flowers wildCount={q.flowers} />}
+      {on('carpet') && <FlowerCarpet count={q.carpet} />}
+      {on('fireflies') && <Fireflies count={q.fireflies} />}
       <Precip drops={q.drops} flakes={q.flakes} />
       <Constellation />
       <PlantCursor />
@@ -53,7 +57,7 @@ export default function Scene({ quality }) {
       <CameraRig />
       <ReelDirector />
       <Picker />
-      <Effects />
+      {on('effects') && <Effects />}
     </>
   );
 }

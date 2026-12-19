@@ -144,6 +144,8 @@ export function StarsPanel() {
   const write = useStore((s) => s.writeInStars);
   const running = useStore((s) => s.starsRun);
   const close = useStore((s) => s.closePanel);
+  const style = useStore((s) => s.starStyle);
+  const setStyle = useStore((s) => s.setStarStyle);
   const submit = (e) => {
     e.preventDefault();
     if (!message.trim()) return;
@@ -153,10 +155,24 @@ export function StarsPanel() {
   return (
     <Panel title="Write in the stars">
       <p className="note">Petals lift off the flowers and become stars that spell your words.</p>
+      <div className="row stack">
+        <Segmented
+          label="Lettering"
+          value={style.script ? 'script' : 'bold'}
+          onChange={(v) => setStyle({ script: v === 'script' })}
+          options={[{ value: 'script', label: 'Handwriting' }, { value: 'bold', label: 'Bold' }]}
+        />
+        <Segmented
+          label="Hearts"
+          value={style.hearts ? 'on' : 'off'}
+          onChange={(v) => setStyle({ hearts: v === 'on' })}
+          options={[{ value: 'on', label: 'With hearts' }, { value: 'off', label: 'No hearts' }]}
+        />
+      </div>
       <form className="row stack" onSubmit={submit}>
         <label className="field">
           <span>Message</span>
-          <input value={message} onChange={(e) => setMessage(e.target.value)} maxLength={32} placeholder="goodnight" autoComplete="off" />
+          <input value={message} onChange={(e) => setMessage(e.target.value)} maxLength={32} placeholder="for you" autoComplete="off" />
         </label>
         <button type="submit" className="btn primary" disabled={!message.trim() || !!running}>
           {running ? 'Writing…' : 'Write it in the stars'}
