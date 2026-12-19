@@ -19,9 +19,9 @@ import ReelDirector from './ReelDirector.jsx';
 import Effects from './Effects.jsx';
 
 export const QUALITY = {
-  low: { grass: 30000, flowers: 1100, carpet: 16000, fireflies: 120, trees: 70, terrain: 120, drops: 2500, flakes: 1500 },
-  medium: { grass: 70000, flowers: 2300, carpet: 36000, fireflies: 220, trees: 110, terrain: 170, drops: 4000, flakes: 2500 },
-  high: { grass: 130000, flowers: 3600, carpet: 64000, fireflies: 320, trees: 150, terrain: 220, drops: 6000, flakes: 3500 },
+  low: { grass: 90000, flowers: 1500, carpet: 16000, fireflies: 120, trees: 70, terrain: 120, drops: 2500, flakes: 1500 },
+  medium: { grass: 200000, flowers: 3400, carpet: 36000, fireflies: 220, trees: 110, terrain: 170, drops: 4000, flakes: 2500 },
+  high: { grass: 340000, flowers: 5200, carpet: 64000, fireflies: 320, trees: 150, terrain: 220, drops: 6000, flakes: 3500 },
 };
 
 function Frame() {
@@ -57,7 +57,7 @@ export default function Scene({ quality }) {
       <CameraRig />
       <ReelDirector />
       <Picker />
-      {on('effects') && <Effects />}
+      {on('effects') && <Effects focus={quality !== 'low'} />}
     </>
   );
 }

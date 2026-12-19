@@ -1,59 +1,78 @@
 import { useMemo } from 'react';
-import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedBufferGeometry, ShaderMaterial, DoubleSide } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, ShaderMaterial } from 'three';
 import { heightAt } from '../lib/terrain.js';
 import { fbm } from '../lib/noise.js';
 import { mulberry32, smoothstep } from '../lib/random.js';
 import { U } from '../state/env.js';
 import { CLOUD_SHADOW, LIGHT, OUTPUT, WIND } from '../shaders/chunks.js';
-import { gardenAt, PLAN } from '../lib/garden.js';
+import { gardenAt, onPath } from '../lib/garden.js';
 
-const SEGMENTS = 4;
+// Grass grown in tufts: thin curved blades, packed thickly where you stand and thinning up
+// the hills. The garden path is a mown lawn with stripes; between flowers grows leafy cover.
+const SEGMENTS = 6;
 
 const vert = /* glsl */ `
 attribute vec3 aOffset;
 attribute vec4 aParams; // height, yaw, phase, tint
-attribute vec2 aShape;  // lean, width
+attribute vec3 aShape;  // lean, width, mown stripe
 varying float vY;
 varying float vTint;
+varying float vStripe;
 varying vec3 vW;
 varying vec3 vN;
+varying float vSide;
 ${WIND}
 void main() {
+  float camD = distance(aOffset, cameraPosition);
+  if (camD > 75.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // the hills' colour carries it from here
   float y = position.y;
   float side = position.x;
-  float h = aParams.x;
+  float h = aParams.x * (1.0 - smoothstep(55.0, 75.0, camD));
   float c = cos(aParams.y);
   float s = sin(aParams.y);
-  float width = aShape.y * (1.0 - y * 0.92);
-  vec3 local = vec3(side * width, y * h * (1.0 - aShape.x * 0.35 * y), y * y * h * aShape.x);
+  float lean = aShape.x;
+  float width = aShape.y * (1.0 - pow(y, 1.4) * 0.92);
+  // The blade arcs forward as it rises; taller ones bend over more.
+  float bend = lean * y * y;
+  vec3 local = vec3(side * width, h * y * (1.0 - bend * 0.35), h * bend * 0.75);
   vec3 p = vec3(local.x * c - local.z * s, local.y, local.x * s + local.z * c);
-  vec3 wp = aOffset + p + windOffset(aOffset, aParams.z) * h * y * y * 1.3;
+  vec3 wp = aOffset + p + windOffset(aOffset, aParams.z) * h * y * y * 1.4;
+  // Normal: across the blade face, tipped toward the sky so lawns light softly.
+  vec3 face = normalize(vec3(-s, 0.0, c) * (1.0 - bend) + vec3(0.0, 1.0, 0.0) * (0.35 + bend));
+  vN = normalize(face + vec3(c, 0.0, s) * side * 0.35);
   vY = y;
   vTint = aParams.w;
+  vStripe = aShape.z;
   vW = wp;
-  vN = normalize(vec3(-s * 0.6, 1.0, c * 0.6));
+  vSide = side;
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }`;
 
 const frag = /* glsl */ `
 varying float vY;
 varying float vTint;
+varying float vStripe;
 varying vec3 vW;
 varying vec3 vN;
+varying float vSide;
 ${LIGHT}
 ${CLOUD_SHADOW}
 void main() {
   gSunVis = cloudShadow(vW);
-  vec3 base = vec3(0.018, 0.04, 0.012);
-  vec3 fresh = vec3(0.13, 0.30, 0.05);
-  vec3 yellowish = vec3(0.30, 0.38, 0.07);
-  vec3 straw = vec3(0.42, 0.38, 0.16);
+  vec3 fresh = vec3(0.10, 0.27, 0.035);
+  vec3 yellowish = vec3(0.26, 0.36, 0.06);
+  vec3 straw = vec3(0.45, 0.40, 0.17);
   vec3 tip = vTint < 0.7 ? mix(fresh, yellowish, vTint / 0.7) : mix(yellowish, straw, (vTint - 0.7) / 0.3);
-  vec3 alb = mix(base, tip, pow(vY, 1.1));
-  vec3 col = shade(alb, normalize(vN), vW, 0.6, 0.9 * vY);
-  col *= mix(0.45, 1.0, vY);
-  col = fogged(col, vW);
-  gl_FragColor = vec4(col, 1.0);
+  vec3 base = vec3(0.012, 0.03, 0.008);
+  vec3 alb = mix(base, tip, smoothstep(0.0, 0.85, vY));
+  alb *= 1.0 + vStripe * 0.07;                         // faint mown stripes
+  alb *= 0.92 + 0.16 * abs(vSide);                     // a little midrib
+  vec3 n = normalize(gl_FrontFacing ? vN : -vN);
+  vec3 col = shade(alb, n, vW, 0.6, 1.1 * vY);
+  vec3 V = normalize(cameraPosition - vW);
+  col += tip * uSunColor * pow(max(dot(-V, uSunDir), 0.0), 3.0) * 0.55 * vY * gSunVis; // glow when backlit
+  col *= mix(0.28, 1.0, smoothstep(0.0, 0.7, vY));    // dense grass shades its own base
+  gl_FragColor = vec4(fogged(col, vW), 1.0);
   ${OUTPUT}
 }`;
 
@@ -77,6 +96,19 @@ function bladeGeometry() {
   return g;
 }
 
+// Where grass is planted: most of it close to the garden, the rest thinning out to the hills.
+const NEAR_CENTRE = [0, -6];
+function tuftSpot(rand) {
+  if (rand() < 0.8) {
+    const r = Math.sqrt(rand()) * 24;
+    const a = rand() * Math.PI * 2;
+    return [NEAR_CENTRE[0] + Math.cos(a) * r, NEAR_CENTRE[1] + Math.sin(a) * r];
+  }
+  const r = 20 + Math.pow(rand(), 0.8) * 62;
+  const a = rand() * Math.PI * 2;
+  return [Math.cos(a) * r, Math.sin(a) * r];
+}
+
 export default function Grass({ count = 60000 }) {
   const geometry = useMemo(() => {
     const blade = bladeGeometry();
@@ -85,40 +117,39 @@ export default function Grass({ count = 60000 }) {
     g.setAttribute('position', blade.attributes.position);
     const offsets = new Float32Array(count * 3);
     const params = new Float32Array(count * 4);
+    const shape = new Float32Array(count * 3);
     const rand = mulberry32(42);
     let n = 0;
     let guard = 0;
-    const shape = new Float32Array(count * 2);
-    while (n < count && guard++ < count * 6) {
-      const r = Math.pow(rand(), 0.8) * 78;
-      const a = rand() * Math.PI * 2;
-      const tx = Math.cos(a) * r;
-      const tz = Math.sin(a) * r;
-      // Denser near the middle, thinning up the hills.
-      if (rand() > 1 - smoothstep(18, 78, r) * 0.88) continue;
-      const plan = gardenAt(tx, tz);
-      const onPath = !plan && tz <= PLAN.pathFrom + 0.3 && tz >= PLAN.pathTo && (Math.abs(tx) < PLAN.pathHalf + 0.05 || Math.abs(tz - PLAN.crossZ) < PLAN.crossHalf + 0.05);
-      if (onPath) continue;
-      if (plan?.bed && rand() < 0.8) continue; // beds are mostly soil and flowers
+    while (n < count && guard++ < count * 4) {
+      const [tx, tz] = tuftSpot(rand);
+      const r = Math.hypot(tx, tz);
+      if (r > 84) continue;
+      const mown = onPath(tx, tz);
+      const plan = mown ? null : gardenAt(tx, tz);
       const patch = fbm(tx * 0.09 + 2, tz * 0.09 - 6, 3) * 0.5 + 0.5;
-      const tuftH = 0.14 + patch * 0.3 + rand() * 0.12;
-      const blades = 5 + Math.floor(rand() * 9);
+      // Tuft height: a mown lawn on the path, leafy cover among flowers, meadow grass elsewhere.
+      let tuftH = mown ? 0.07 + rand() * 0.04 : plan?.bed ? 0.16 + rand() * 0.14 : 0.22 + patch * 0.32 + rand() * 0.12;
+      tuftH *= 1 - smoothstep(40, 80, r) * 0.35;
+      const blades = mown ? 14 + Math.floor(rand() * 10) : 12 + Math.floor(rand() * 12);
+      const spread = mown ? 0.16 : 0.13;
+      const stripe = mown ? (Math.floor((tz + 100) / 1.1) % 2 ? 1 : -1) : 0;
       for (let b = 0; b < blades && n < count; b++) {
         const ba = rand() * Math.PI * 2;
-        const bd = Math.sqrt(rand()) * 0.09;
+        const bd = Math.sqrt(rand()) * spread;
         const x = tx + Math.cos(ba) * bd;
         const z = tz + Math.sin(ba) * bd;
         offsets.set([x, heightAt(x, z) - 0.02, z], n * 3);
-        const tint = Math.min(1, Math.max(0, fbm(x * 0.04, z * 0.04, 2) * 0.5 + 0.35 + (rand() - 0.5) * 0.5 + (rand() < 0.08 ? 0.4 : 0)));
-        // Blades face away from the tuft's centre, so the tuft fans out.
-        params.set([tuftH * (0.55 + rand() * 0.55), ba + (rand() - 0.5) * 0.9 - Math.PI / 2, rand() * 6.283, tint], n * 4);
-        shape.set([0.12 + rand() * 0.5, 0.014 + rand() * 0.018], n * 2);
+        let tint = fbm(x * 0.04, z * 0.04, 2) * 0.5 + 0.3 + (rand() - 0.5) * 0.45 + (rand() < 0.07 ? 0.45 : 0);
+        if (mown) tint = 0.25 + rand() * 0.2;
+        params.set([tuftH * (0.55 + rand() * 0.6), ba + (rand() - 0.5) * 1.0 - Math.PI / 2, rand() * 6.283, Math.min(1, Math.max(0, tint))], n * 4);
+        shape.set([mown ? 0.1 : 0.15 + rand() * 0.6, mown ? 0.007 : 0.007 + rand() * 0.008, stripe], n * 3);
         n++;
       }
     }
     g.setAttribute('aOffset', new InstancedBufferAttribute(offsets, 3));
     g.setAttribute('aParams', new InstancedBufferAttribute(params, 4));
-    g.setAttribute('aShape', new InstancedBufferAttribute(shape, 2));
+    g.setAttribute('aShape', new InstancedBufferAttribute(shape, 3));
     g.instanceCount = n;
     return g;
   }, [count]);

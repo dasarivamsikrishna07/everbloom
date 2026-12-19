@@ -33,19 +33,21 @@ void main() {
   vec2 q = vW.xz;
   float path = gardenPath(q);
   float bed = gardenBed(q);
-  // Gravel: rounded pebbles of a few sizes and tints, darker in the gaps between them.
-  float p1 = csNoise(q * 52.0);
-  float p2 = csNoise(q * 118.0 + 13.0);
-  float pebble = smoothstep(0.42, 0.62, p1 * 0.6 + p2 * 0.4);
-  vec3 stone = mix(vec3(0.30, 0.27, 0.23), vec3(0.40, 0.36, 0.31), csNoise(q * 31.0 + 4.0));
-  stone = mix(stone, vec3(0.36, 0.31, 0.26), smoothstep(0.6, 0.9, csNoise(q * 70.0 - 7.0)) * 0.5);
-  vec3 gravel = mix(stone * 0.7, stone, pebble);
-  // Soil: dark crumbly earth with clods and bits of mulch.
-  float clod = csNoise(q * 18.0) * 0.55 + csNoise(q * 47.0 + 3.0) * 0.45;
-  vec3 soil = mix(vec3(0.055, 0.036, 0.024), vec3(0.13, 0.088, 0.055), smoothstep(0.3, 0.8, clod));
-  soil = mix(soil, vec3(0.19, 0.13, 0.07), smoothstep(0.78, 0.86, csNoise(q * 33.0 + 9.0)) * 0.7);
-  alb = mix(alb, soil, bed * 0.92);
-  alb = mix(alb, gravel, path);
+  // Under the grass the ground is deep green in shadow, varied in soft patches,
+  // with fine streaks of short grass painted in so no bare ground shows.
+  float patchy = csNoise(q * 0.35) * 0.6 + csNoise(q * 1.7 + 5.0) * 0.4;
+  alb *= mix(0.55, 0.95, patchy);
+  float camD = length(vW - cameraPosition);
+  float fine = csNoise(q * vec2(95.0, 24.0)) * 0.38 + csNoise(q * vec2(26.0, 100.0) + 3.0) * 0.38 + csNoise(q * 150.0 + 7.0) * 0.24;
+  float detail = 1.0 - smoothstep(12.0, 40.0, camD);
+  alb *= mix(1.0, mix(0.55, 1.35, fine), detail);
+  alb = mix(alb, alb * vec3(1.35, 1.2, 0.7), smoothstep(0.72, 0.85, csNoise(q * 70.0 + 11.0)) * detail * 0.5); // dry tips
+  // Leafy cover under the flower beds.
+  alb = mix(alb, vec3(0.035, 0.07, 0.022), bed * 0.85);
+  // The path is a mown lawn with stripes.
+  float stripe = mod(floor((q.y + 100.0) / 1.1), 2.0);
+  vec3 lawn = mix(vec3(0.075, 0.19, 0.035), vec3(0.09, 0.22, 0.045), stripe) * (0.9 + 0.2 * csNoise(q * 6.0)) * mix(0.6, 1.3, fine);
+  alb = mix(alb, lawn, path);
   vec3 col = shade(alb, normalize(vN), vW, 0.2, 0.0);
   col = fogged(col, vW);
   gl_FragColor = vec4(col, 1.0);

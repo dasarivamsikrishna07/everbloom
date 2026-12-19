@@ -79,14 +79,14 @@ export default function FlowerCarpet({ count = 30000 }) {
     let n = 0;
     let guard = 0;
     while (n < count && guard++ < count * 8) {
-      const rr = 5 + Math.pow(rand(), 0.85) * 82;
+      const rr = 5 + Math.pow(rand(), 0.75) * 95;
       const a = rand() * Math.PI * 2;
       const x = Math.cos(a) * rr;
       const z = Math.sin(a) * rr;
       // Same plan as the garden: bed colours near, flower-farm stripes out to the hills.
       const plan = gardenAt(x, z);
       if (!plan) continue;
-      if (rand() > 1 - smoothstep(62, 84, rr) * 0.85) continue;
+      if (rand() > 1 - smoothstep(80, 100, rr) * 0.9) continue;
       const sp = SPECIES[plan.s];
       const vi = plan.v;
       c.set(sp.variants[vi][2]).lerp(new Color(sp.variants[vi][1]), 0.25);

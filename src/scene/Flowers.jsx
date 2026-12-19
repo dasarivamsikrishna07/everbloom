@@ -373,8 +373,8 @@ void main() {
 
 // The garden: flowers in staggered rows inside each bed, sparser in the fields beyond.
 // The nearest ones are kept when there are more places than the quality tier allows.
-const BED_STEP = 0.46;
-const FIELD_STEP = 0.66;
+const BED_STEP = 0.36;
+const FIELD_STEP = 0.5;
 const HOME_Z = 9.5;
 
 export function makeWildFlowers(count, seed = 7) {
@@ -383,8 +383,9 @@ export function makeWildFlowers(count, seed = 7) {
   for (let z = HOME_Z + 1.5; z > HOME_Z - 36; z -= BED_STEP) {
     const row = Math.round(z / BED_STEP);
     for (let x = -26; x <= 26; x += BED_STEP) {
-      const jx = x + (row & 1 ? BED_STEP / 2 : 0) + (rand() - 0.5) * 0.14;
-      const jz = z + (rand() - 0.5) * 0.14;
+      // Loose, hand-planted spacing rather than rows.
+      const jx = x + (row & 1 ? BED_STEP / 2 : 0) + (rand() - 0.5) * BED_STEP * 0.85;
+      const jz = z + (rand() - 0.5) * BED_STEP * 0.85;
       const d = Math.hypot(jx, jz - HOME_Z);
       if (d > 34 || Math.hypot(jx, jz) > WORLD.meadowRadius) continue;
       const plan = gardenAt(jx, jz);
@@ -415,7 +416,7 @@ function flowerRecord(s, v, x, z, rand, plantedAt) {
   const sp = SPECIES[s];
   return {
     s, v: Math.min(v ?? 0, sp.variants.length - 1), x, z, y: heightAt(x, z),
-    scale: (plantedAt == null ? 2.0 : 2.2) * (0.85 + rand() * 0.35),
+    scale: (plantedAt == null ? 2.0 : 2.2) * (0.78 + rand() * 0.45),
     stemH: lerp(sp.stem[0], sp.stem[1], rand()),
     phase: rand() * 6.283,
     tilt: rand() * 6.283,
@@ -443,7 +444,7 @@ function buildGeometries(flowers) {
   const count = flowers.reduce((n, f) => n + instancesFor(SPECIES[f.s]), 0);
   const N = flowers.length;
 
-  const plane = new PlaneGeometry(1, 1, 8, 14);
+  const plane = new PlaneGeometry(1, 1, 6, 12);
   const pg = new InstancedBufferGeometry();
   pg.index = plane.index;
   pg.setAttribute('position', plane.attributes.position);
