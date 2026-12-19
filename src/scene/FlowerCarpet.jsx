@@ -6,6 +6,7 @@ import { mulberry32, smoothstep } from '../lib/random.js';
 import { gardenAt } from '../lib/garden.js';
 import { U } from '../state/env.js';
 import { CLOUD_SHADOW, LIGHT, OUTPUT, WIND } from '../shaders/chunks.js';
+import { PHOTO_COLS, PHOTO_ROWS, photoFor, photoTexture } from '../lib/photos.js';
 
 // Tens of thousands of small flower heads from the middle distance to the hills, in drifts of
 // one colour, so the valley reads as a carpet of flowers. Close up they fade out and the full
@@ -14,6 +15,12 @@ const vert = /* glsl */ `
 attribute vec3 aPos;
 attribute vec3 aCol;
 attribute vec4 aSeed; // size, form, phase, fade hash
+attribute vec4 aCell; // atlas cell (-1 none), w, h, spike
+attribute vec4 aTint;
+uniform vec2 uAtlas;
+varying vec2 vUv;
+varying vec4 vTint;
+varying float vPhoto;
 varying vec2 vQ;
 varying vec3 vC;
 varying vec3 vW;
@@ -27,7 +34,13 @@ void main() {
   // Heads face the sky a little: squash vertically as the view flattens.
   vec3 toCam = normalize(cameraPosition - c);
   float squash = mix(0.45, 1.0, clamp(toCam.y * 2.2, 0.0, 1.0));
-  mv.xy += position.xy * vec2(1.0, squash) * aSeed.x;
+  vPhoto = aCell.x >= 0.0 ? 1.0 : 0.0;
+  vec2 cs = vPhoto > 0.5 ? aCell.yz / max(aCell.y, aCell.z) : vec2(1.0);
+  if (aCell.w > 0.5) { squash = 1.0; cs = aCell.yz / aCell.z * vec2(1.0, 1.0); mv.y += aSeed.x * 0.5; }
+  mv.xy += position.xy * vec2(1.0, squash) * aSeed.x * cs;
+  vec2 cr = vec2(mod(aCell.x, uAtlas.x), uAtlas.y - 1.0 - floor(aCell.x / uAtlas.x));
+  vUv = (cr + 0.5 + position.xy * aCell.yz) / uAtlas;
+  vTint = aTint;
   vQ = position.xy;
   vC = aCol;
   vW = c;
@@ -43,9 +56,23 @@ varying vec3 vC;
 varying vec3 vW;
 varying float vForm;
 varying float vFade;
+varying vec2 vUv;
+varying vec4 vTint;
+varying float vPhoto;
+uniform sampler2D uPhoto;
 ${LIGHT}
 ${CLOUD_SHADOW}
 void main() {
+  if (vPhoto > 0.5) {
+    vec4 t = texture2D(uPhoto, vUv);
+    if (t.a < 0.5) discard;
+    vec3 alb = mix(t.rgb, clamp(pow(dot(t.rgb, vec3(0.2126, 0.7152, 0.0722)), 1.5) * 1.35 * vTint.rgb, 0.0, 1.0), vTint.a);
+    gSunVis = cloudShadow(vW);
+    vec3 col = shade(alb * 0.62, normalize(cameraPosition - vW + vec3(0.0, 2.0, 0.0)), vW, 0.9, 0.0);
+    gl_FragColor = vec4(fogged(col, vW), 1.0);
+    ${OUTPUT}
+    return;
+  }
   vec2 q = vQ * 2.0;
   float r = length(q);
   float a = atan(q.y, q.x);
@@ -74,6 +101,8 @@ export default function FlowerCarpet({ count = 30000 }) {
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
     const seed = new Float32Array(count * 4);
+    const cellA = new Float32Array(count * 4).fill(-1);
+    const tintA = new Float32Array(count * 4);
     const rand = mulberry32(2024);
     const c = new Color();
     let n = 0;
@@ -94,14 +123,24 @@ export default function FlowerCarpet({ count = 30000 }) {
       pos.set([x, heightAt(x, z) + lift, z], n * 3);
       col.set([c.r, c.g, c.b], n * 3);
       const size = (sp.id === 'sunflower' ? 0.2 : 0.1) * (0.8 + rand() * 0.5) * (1 + rr * 0.022);
-      seed.set([size, FORM[sp.id] ?? 2, rand() * 6.283, rand()], n * 4);
+      const pick = photoFor(plan.s, vi, rand);
+      if (pick) {
+        cellA.set([pick.cell, pick.w, pick.h, sp.spike ? 1 : 0], n * 4);
+        tintA.set([...pick.tint, pick.mix], n * 4);
+      }
+      seed.set([size * (pick ? 1.35 : 1) * (sp.spike ? 1.6 : 1), FORM[sp.id] ?? 2, rand() * 6.283, rand()], n * 4);
       n++;
     }
     g.setAttribute('aPos', new InstancedBufferAttribute(pos, 3));
     g.setAttribute('aCol', new InstancedBufferAttribute(col, 3));
     g.setAttribute('aSeed', new InstancedBufferAttribute(seed, 4));
+    g.setAttribute('aCell', new InstancedBufferAttribute(cellA, 4));
+    g.setAttribute('aTint', new InstancedBufferAttribute(tintA, 4));
     g.instanceCount = n;
-    const m = new ShaderMaterial({ uniforms: U, vertexShader: vert, fragmentShader: frag });
+    const m = new ShaderMaterial({
+      uniforms: { ...U, uPhoto: { value: photoTexture() }, uAtlas: { value: [PHOTO_COLS, PHOTO_ROWS] } },
+      vertexShader: vert, fragmentShader: frag,
+    });
     return { geo: g, mat: m };
   }, [count]);
   return <mesh geometry={geo} material={mat} frustumCulled={false} />;

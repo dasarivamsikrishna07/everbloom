@@ -46,7 +46,7 @@ void main() {
   alb = mix(alb, vec3(0.035, 0.07, 0.022), bed * 0.85);
   // The path is a mown lawn with stripes.
   float stripe = mod(floor((q.y + 100.0) / 1.1), 2.0);
-  vec3 lawn = mix(vec3(0.075, 0.19, 0.035), vec3(0.09, 0.22, 0.045), stripe) * (0.9 + 0.2 * csNoise(q * 6.0)) * mix(0.6, 1.3, fine);
+  vec3 lawn = mix(vec3(0.055, 0.15, 0.028), vec3(0.068, 0.172, 0.034), stripe) * (0.9 + 0.2 * csNoise(q * 6.0)) * mix(0.6, 1.3, fine);
   alb = mix(alb, lawn, path);
   vec3 col = shade(alb, normalize(vN), vW, 0.2, 0.0);
   col = fogged(col, vW);

@@ -45,10 +45,13 @@ export default function CameraRig() {
     if (reelPhase !== 'idle') return; // the video director drives the camera
     ctl.enabled = !it.running;
     // Keep the camera above the ground and the target inside the valley.
-    const ground = heightAt(camera.position.x, camera.position.z) + 0.35;
+    const ground = heightAt(camera.position.x, camera.position.z) + 0.7;
     if (camera.position.y < ground) camera.position.y = ground;
     const r = Math.hypot(ctl.target.x, ctl.target.z);
     if (r > 40) ctl.target.multiplyScalar(40 / r);
+    const tg = heightAt(ctl.target.x, ctl.target.z);
+    if (ctl.target.y < tg + 0.2) ctl.target.y = tg + 0.2;
+    if (ctl.target.y > tg + 6) ctl.target.y = tg + 6;
   });
 
   return (
@@ -60,6 +63,7 @@ export default function CameraRig() {
       minDistance={1.2}
       maxDistance={48}
       maxPolarAngle={1.9}
+      minPolarAngle={0.15}
       rotateSpeed={0.55}
       zoomSpeed={0.8}
       panSpeed={0.6}

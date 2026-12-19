@@ -13,6 +13,7 @@ import { env, U } from '../state/env.js';
 import { GROW_MS, useStore } from '../state/store.js';
 import { CLOUD_SHADOW, FLOWER_DATA, LIGHT, OUTPUT, WIND } from '../shaders/chunks.js';
 import { audio } from '../audio/engine.js';
+import { PHOTO_COLS, PHOTO_ROWS, hasPhoto, photoFor, photoTexture } from '../lib/photos.js';
 
 const DATA_W = 64;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5)); // 137.5°
@@ -341,6 +342,77 @@ void main() {
 }`;
 
 // Dark soil under every flower you planted, so a bed reads as a bed.
+// Photographed flower heads: a camera-facing card on top of the 3D stem.
+const photoVert = /* glsl */ `
+attribute float aFlower;
+attribute vec3 aBase;
+attribute vec4 aMeta;
+attribute vec4 aCell; // atlas cell, width, height (fractions of a cell), spike
+attribute vec4 aTint; // recolour rgb, amount
+attribute float aSize;
+uniform vec2 uAtlas;
+varying vec2 vUv;
+varying vec4 vTint;
+varying vec3 vW;
+varying vec3 vN;
+varying float vBrush;
+${WIND}
+${FLOWER_DATA}
+${STEM}
+void main() {
+  if (distance(aBase, cameraPosition) > uLodFar) HIDE
+  vec4 fd = flowerData(aFlower);
+  float g = fd.g;
+  float spike = aCell.w;
+  float stemH = aMeta.x * grownStem(g);
+  vec3 head = stemPoint(aBase, stemH, aMeta.y, spike > 0.5 ? 0.5 : 1.0);
+  float grow = smoothstep(0.3, 0.75, g) * lodFade(aBase);
+  float open = spike > 0.5 ? 1.0 : mix(0.3, 1.0, fd.r);
+  vec3 toCam = normalize(cameraPosition - head);
+  vec3 side = cross(vec3(0.0, 1.0, 0.0), toCam);
+  vec3 right = length(side) > 1e-3 ? normalize(side) : vec3(1.0, 0.0, 0.0);
+  vec3 up = spike > 0.5 ? vec3(0.0, 1.0, 0.0) : normalize(cross(toCam, right));
+  // A little turn of each head in the picture plane so neighbours never look stamped.
+  float a = (fract(aMeta.w * 0.159) - 0.5) * (spike > 0.5 ? 0.25 : 0.9);
+  vec3 r2 = right * cos(a) + up * sin(a);
+  vec3 u2 = up * cos(a) - right * sin(a);
+  vec2 sz = aCell.yz * aSize * grow * open;
+  vec2 q = position.xy;
+  vec3 c = head + toCam * 0.03 + (spike > 0.5 ? u2 * sz.y * 0.5 : u2 * sz.y * 0.12);
+  vec3 wp = c + r2 * q.x * sz.x + u2 * q.y * sz.y;
+  float cell = aCell.x;
+  vec2 cr = vec2(mod(cell, uAtlas.x), uAtlas.y - 1.0 - floor(cell / uAtlas.x));
+  vUv = (cr + 0.5 + q * aCell.yz) / uAtlas;
+  vTint = aTint;
+  vW = wp;
+  vN = normalize(toCam + vec3(0.0, 0.6, 0.0));
+  vBrush = fd.b;
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+  if (grow * open < 0.001) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+}`;
+
+const photoFrag = /* glsl */ `
+uniform sampler2D uPhoto;
+varying vec2 vUv;
+varying vec4 vTint;
+varying vec3 vW;
+varying vec3 vN;
+varying float vBrush;
+${LIGHT}
+${CLOUD_SHADOW}
+void main() {
+  vec4 t = texture2D(uPhoto, vUv);
+  if (t.a < 0.5) discard;
+  vec3 alb = t.rgb;
+  alb = mix(alb, clamp(pow(dot(alb, vec3(0.2126, 0.7152, 0.0722)), 1.5) * 1.35 * vTint.rgb, 0.0, 1.0), vTint.a);
+  gSunVis = cloudShadow(vW);
+  // The photo already holds its own light and shade; ours only sets the overall level.
+  vec3 col = shade(alb * 0.62, vN, vW, 0.9, 0.35);
+  col *= 1.0 + vBrush * 0.25;
+  gl_FragColor = vec4(fogged(col, vW), 1.0);
+  ${OUTPUT}
+}`;
+
 const soilVert = /* glsl */ `
 attribute vec3 aBase;
 attribute float aSize;
@@ -380,9 +452,9 @@ const HOME_Z = 9.5;
 export function makeWildFlowers(count, seed = 7) {
   const rand = mulberry32(seed);
   const spots = [];
-  for (let z = HOME_Z + 1.5; z > HOME_Z - 36; z -= BED_STEP) {
+  for (let z = HOME_Z + 34; z > HOME_Z - 36; z -= BED_STEP) {
     const row = Math.round(z / BED_STEP);
-    for (let x = -26; x <= 26; x += BED_STEP) {
+    for (let x = -34; x <= 34; x += BED_STEP) {
       // Loose, hand-planted spacing rather than rows.
       const jx = x + (row & 1 ? BED_STEP / 2 : 0) + (rand() - 0.5) * BED_STEP * 0.85;
       const jz = z + (rand() - 0.5) * BED_STEP * 0.85;
@@ -435,13 +507,14 @@ export function plantedRecords(plants) {
 const linear = (hex) => new Color(hex); // three converts sRGB hex → linear
 const IA = (arr, size) => new InstancedBufferAttribute(arr, size);
 
-function instancesFor(sp) {
+function instancesFor(sp, s) {
   const leaves = sp.leaves ?? 2;
+  if (hasPhoto(s)) return leaves;
   return (sp.spike ? sp.buds : sp.petals * sp.layers) + leaves + (sp.sepals ?? 0);
 }
 
 function buildGeometries(flowers) {
-  const count = flowers.reduce((n, f) => n + instancesFor(SPECIES[f.s]), 0);
+  const count = flowers.reduce((n, f) => n + instancesFor(SPECIES[f.s], f.s), 0);
   const N = flowers.length;
 
   const plane = new PlaneGeometry(1, 1, 6, 12);
@@ -474,7 +547,10 @@ function buildGeometries(flowers) {
       aStyle.set(style, k * 4);
       k++;
     };
-    if (sp.spike) {
+    const photo = hasPhoto(f.s);
+    if (photo) {
+      // the head is a photograph; only the leaves are modelled
+    } else if (sp.spike) {
       for (let b = 0; b < sp.buds; b++) {
         const s = 0.58 + (b / sp.buds) * 0.42;
         const taper = 1 - (b / sp.buds) * 0.45;
@@ -492,7 +568,7 @@ function buildGeometries(flowers) {
         }
       }
     }
-    for (let k = 0; k < (sp.sepals ?? 0); k++) {
+    for (let k = 0; k < (photo ? 0 : sp.sepals ?? 0); k++) {
       // Small green sepals folded back under the head.
       put(f.rot + (k / sp.sepals) * Math.PI * 2 + 0.3, 0, 0.985, KIND.leaf, [sp.len * 0.55, 0.011, 0.3, 0.5], [2.1, 2.1, 1.0, 0], leafA, leafB, [0, 0, 0, 0]);
     }
@@ -545,7 +621,7 @@ function buildGeometries(flowers) {
     const sp = SPECIES[f.s];
     const c = linear(sp.center);
     color.set([c.r, c.g, c.b], i * 3);
-    center.set([sp.centerSize, sp.glow ?? 0, sp.faceSun ? 1 : 0, sp.seeds ? 1 : 0], i * 4);
+    center.set([hasPhoto(f.s) ? 0 : sp.centerSize, sp.glow ?? 0, sp.faceSun ? 1 : 0, sp.seeds ? 1 : 0], i * 4);
     nods[i] = sp.faceSun ? 1.05 : 0.18 + mulberry32(i * 7919 + f.s * 31 + 1)() * 0.22;
   });
   cg.setAttribute('aColor', IA(color, 3));
@@ -572,7 +648,24 @@ function buildGeometries(flowers) {
   pgl.setAttribute('uv', lowPlane.attributes.uv);
   for (const [name, attr] of Object.entries(pg.attributes)) if (name !== 'position' && name !== 'uv') pgl.setAttribute(name, attr);
   pgl.instanceCount = count;
-  return { pg, pgl, sg, cg, soil };
+  // Photo heads.
+  const ph = perFlower(new PlaneGeometry(1, 1));
+  const cell = new Float32Array(N * 4);
+  const tint = new Float32Array(N * 4);
+  const size = new Float32Array(N);
+  flowers.forEach((f, i) => {
+    const sp = SPECIES[f.s];
+    const pick = photoFor(f.s, f.v, mulberry32(i * 131 + f.s * 7 + 3));
+    if (!pick) return; // size 0 hides it
+    cell.set([pick.cell, pick.w, pick.h, sp.spike ? 1 : 0], i * 4);
+    tint.set([...pick.tint, pick.mix], i * 4);
+    const across = sp.spike ? f.stemH * 0.55 / pick.h : 2 * sp.len * (sp.layers > 2 ? 0.9 : 1.05) / Math.max(pick.w, pick.h);
+    size[i] = across * f.scale * (sp.photoScale ?? 1);
+  });
+  ph.setAttribute('aCell', IA(cell, 4));
+  ph.setAttribute('aTint', IA(tint, 4));
+  ph.setAttribute('aSize', IA(size, 1));
+  return { pg, pgl, sg, cg, soil, ph };
 }
 
 // ── Component ──────────────────────────────────────────────────────────────────────────────
@@ -590,7 +683,7 @@ export default function Flowers({ wildCount = 700 }) {
   env.flowers = flowers; // the constellation lifts its petals from these
 
   const state = useRef({ open: new Float32Array(0), brush: new Float32Array(0), lastChime: 0 });
-  const { pg, pgl, sg, cg, soil, tex } = useMemo(() => {
+  const { pg, pgl, sg, cg, soil, ph, tex } = useMemo(() => {
     const geos = buildGeometries(flowers);
     const H = Math.max(1, Math.ceil(flowers.length / DATA_W));
     const t = new DataTexture(new Float32Array(DATA_W * H * 4), DATA_W, H, RGBAFormat, FloatType);
@@ -609,7 +702,7 @@ export default function Flowers({ wildCount = 700 }) {
     return { ...geos, tex: t };
   }, [flowers]);
 
-  useEffect(() => () => { pg.dispose(); pgl.dispose(); sg.dispose(); cg.dispose(); soil.dispose(); tex.dispose(); }, [pg, pgl, sg, cg, soil, tex]);
+  useEffect(() => () => { pg.dispose(); pgl.dispose(); sg.dispose(); cg.dispose(); soil.dispose(); ph.dispose(); tex.dispose(); }, [pg, pgl, sg, cg, soil, ph, tex]);
 
   const mats = useMemo(() => {
     const shared = { ...U, uData: { value: null }, uDataW: { value: DATA_W }, uLodNear: { value: 9 }, uLodFar: { value: 34 } };
@@ -619,6 +712,10 @@ export default function Flowers({ wildCount = 700 }) {
       petalFar: new ShaderMaterial({ uniforms: shared, vertexShader: petalVert, fragmentShader: petalFrag, side: DoubleSide }),
       stem: new ShaderMaterial({ uniforms: shared, vertexShader: stemVert, fragmentShader: stemFrag }),
       center: new ShaderMaterial({ uniforms: shared, vertexShader: centerVert, fragmentShader: centerFrag }),
+      photo: new ShaderMaterial({
+        uniforms: { ...shared, uPhoto: { value: photoTexture() }, uAtlas: { value: [PHOTO_COLS, PHOTO_ROWS] } },
+        vertexShader: photoVert, fragmentShader: photoFrag, side: DoubleSide,
+      }),
       soil: new ShaderMaterial({
         uniforms: shared, vertexShader: soilVert, fragmentShader: soilFrag,
         transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
@@ -685,6 +782,7 @@ export default function Flowers({ wildCount = 700 }) {
       <mesh geometry={pg} material={mats.petal} frustumCulled={false} />
       <mesh geometry={pgl} material={mats.petalFar} frustumCulled={false} />
       <mesh geometry={cg} material={mats.center} frustumCulled={false} />
+      <mesh geometry={ph} material={mats.photo} frustumCulled={false} />
     </group>
   );
 }

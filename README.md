@@ -60,6 +60,10 @@ React, Three.js through React Three Fiber, and postprocessing (bloom, ACES tone 
 
 Weather comes from [Open-Meteo](https://open-meteo.com) (free, no key), and only after the visitor chooses **Use my location**.
 
+## Flower photos
+
+Roses, sunflowers, poppies, lilies and dahlias use real photographs (public domain / CC0, from Wikimedia Commons), cut out and packed into `public/flowers/atlas.png`. Each sits on a 3D stem with modelled leaves and is recoloured for the garden's other varieties. Credits: [`public/flowers/CREDITS.md`](public/flowers/CREDITS.md). The other species are still modelled in code.
+
 ## License
 
 MIT

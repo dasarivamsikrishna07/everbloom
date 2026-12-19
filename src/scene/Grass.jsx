@@ -97,10 +97,10 @@ function bladeGeometry() {
 }
 
 // Where grass is planted: most of it close to the garden, the rest thinning out to the hills.
-const NEAR_CENTRE = [0, -6];
+const NEAR_CENTRE = [0, 0];
 function tuftSpot(rand) {
   if (rand() < 0.8) {
-    const r = Math.sqrt(rand()) * 24;
+    const r = Math.sqrt(rand()) * 30;
     const a = rand() * Math.PI * 2;
     return [NEAR_CENTRE[0] + Math.cos(a) * r, NEAR_CENTRE[1] + Math.sin(a) * r];
   }
