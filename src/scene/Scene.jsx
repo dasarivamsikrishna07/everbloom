@@ -6,6 +6,7 @@ import Sky from './Sky.jsx';
 import Terrain from './Terrain.jsx';
 import Grass from './Grass.jsx';
 import Trees from './Trees.jsx';
+import Mountains from './Mountains.jsx';
 import Flowers from './Flowers.jsx';
 import Precip from './Precip.jsx';
 import Constellation from './Constellation.jsx';
@@ -19,9 +20,9 @@ import ReelDirector from './ReelDirector.jsx';
 import Effects from './Effects.jsx';
 
 export const QUALITY = {
-  low: { grass: 90000, flowers: 2600, carpet: 35000, fireflies: 120, trees: 70, terrain: 120, drops: 2500, flakes: 1500 },
-  medium: { grass: 200000, flowers: 6000, carpet: 80000, fireflies: 220, trees: 110, terrain: 170, drops: 4000, flakes: 2500 },
-  high: { grass: 340000, flowers: 9000, carpet: 140000, fireflies: 320, trees: 150, terrain: 220, drops: 6000, flakes: 3500 },
+  low: { grass: 90000, flowers: 2600, carpet: 35000, fireflies: 120, trees: 160, terrain: 120, mtn: [40, 200], drops: 2500, flakes: 1500 },
+  medium: { grass: 200000, flowers: 6000, carpet: 80000, fireflies: 220, trees: 260, terrain: 170, mtn: [56, 300], drops: 4000, flakes: 2500 },
+  high: { grass: 340000, flowers: 9000, carpet: 140000, fireflies: 320, trees: 360, terrain: 220, mtn: [70, 360], drops: 6000, flakes: 3500 },
 };
 
 function Frame() {
@@ -44,7 +45,8 @@ export default function Scene({ quality }) {
       <SkyController />
       <Frame />
       {on('sky') && <Sky />}
-      {on('terrain') && <Terrain segments={q.terrain} />}
+      {on('terrain') && <Terrain segments={q.terrain} trees={q.trees} />}
+      {on('mountains') && <Mountains rings={q.mtn[0]} segs={q.mtn[1]} />}
       {on('grass') && <Grass count={q.grass} />}
       {on('trees') && <Trees count={q.trees} />}
       {on('flowers') && <Flowers wildCount={q.flowers} />}
