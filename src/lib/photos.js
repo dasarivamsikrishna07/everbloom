@@ -55,17 +55,21 @@ export function photoFor(s, v, rand = Math.random) {
   const list = [...own.map((c) => ({ c, pen: 0 })), ...(LOOKALIKE[sp.id] ?? []).flatMap((o) => (bySpecies[o] ?? []).map((c) => ({ c, pen: 0.3 })))];
   const variant = sp.variants[v] ?? sp.variants[0];
   const want = tmp.set(variant[2]).lerp(new Color(variant[1]), 0.4);
-  let best = list[0];
-  let bd = Infinity;
-  for (const { c, pen } of list) {
-    const d = dist(c.meanLin, want) + pen + rand() * 0.15; // a little variety between close matches
-    if (d < bd) { bd = d; best = c; }
-  }
-  bd = dist(best.meanLin, want);
+  // Every photo near the wanted colour is a candidate; pick one at random so a bed of one
+  // colour mixes several different flowers instead of repeating the closest match.
+  const lumOf = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b + 1e-3;
+  // Recolouring can't brighten a dark photo convincingly (a dark red turns brown), so
+  // photos much darker or lighter than the wanted colour count as poor matches.
+  const scored = list.map(({ c, pen }) => ({ c, d: dist(c.meanLin, want) + pen + 0.8 * Math.abs(Math.log(lumOf(c.meanLin) / lumOf(want))) }));
+  const min = Math.min(...scored.map((x) => x.d));
+  const near = scored.filter((x) => x.d <= min + 0.3);
+  const best = near[Math.floor(rand() * near.length) % near.length].c;
+  const bd = dist(best.meanLin, want);
   // Recolour keeps the photo's light and shade (its luminance) and takes the hue from the variant.
   const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
   const k = 1 / Math.max(lum(best.meanLin), 0.02);
   const tint = [want.r * k, want.g * k, want.b * k].map((x) => Math.min(x, 6));
   const mixAmt = bd < 0.3 ? 0 : Math.min(0.92, (bd - 0.3) * 1.6);
-  return { cell: best.i, w: best.w, h: best.h, tint, mix: mixAmt };
+  // Half are mirrored: a free second look for every photo.
+  return { cell: best.i, w: rand() < 0.5 ? -best.w : best.w, h: best.h, tint, mix: mixAmt };
 }

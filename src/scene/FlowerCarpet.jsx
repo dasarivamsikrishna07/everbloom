@@ -35,8 +35,8 @@ void main() {
   vec3 toCam = normalize(cameraPosition - c);
   float squash = mix(0.45, 1.0, clamp(toCam.y * 2.2, 0.0, 1.0));
   vPhoto = aCell.x >= 0.0 ? 1.0 : 0.0;
-  vec2 cs = vPhoto > 0.5 ? aCell.yz / max(aCell.y, aCell.z) : vec2(1.0);
-  if (aCell.w > 0.5) { squash = 1.0; cs = aCell.yz / aCell.z * vec2(1.0, 1.0); mv.y += aSeed.x * 0.5; }
+  vec2 cs = vPhoto > 0.5 ? abs(aCell.yz) / max(abs(aCell.y), aCell.z) : vec2(1.0);
+  if (aCell.w > 0.5) { squash = 1.0; cs = abs(aCell.yz) / aCell.z; mv.y += aSeed.x * 0.5; }
   mv.xy += position.xy * vec2(1.0, squash) * aSeed.x * cs;
   vec2 cr = vec2(mod(aCell.x, uAtlas.x), uAtlas.y - 1.0 - floor(aCell.x / uAtlas.x));
   vUv = (cr + 0.5 + position.xy * aCell.yz) / uAtlas;
@@ -66,7 +66,7 @@ void main() {
   if (vPhoto > 0.5) {
     vec4 t = texture2D(uPhoto, vUv);
     if (t.a < 0.5) discard;
-    vec3 alb = mix(t.rgb, clamp(pow(dot(t.rgb, vec3(0.2126, 0.7152, 0.0722)), 1.5) * 1.35 * vTint.rgb, 0.0, 1.0), vTint.a);
+    vec3 alb = mix(t.rgb, clamp(pow(dot(t.rgb, vec3(0.2126, 0.7152, 0.0722)), 1.15) * 1.1 * vTint.rgb, 0.0, 1.0), vTint.a);
     gSunVis = cloudShadow(vW);
     vec3 col = shade(alb * 0.62, normalize(cameraPosition - vW + vec3(0.0, 2.0, 0.0)), vW, 0.9, 0.0);
     gl_FragColor = vec4(fogged(col, vW), 1.0);

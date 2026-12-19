@@ -62,7 +62,7 @@ Weather comes from [Open-Meteo](https://open-meteo.com) (free, no key), and only
 
 ## Flower photos
 
-Thirteen of the fifteen flowers use real photographs from Wikimedia Commons (public domain, CC0, CC BY or CC BY-SA), cut out and packed into `public/flowers/atlas.webp`. Each sits on a 3D stem with modelled leaves; varieties without a matching photo are recoloured from the closest one, or borrow a look-alike (ranunculus from peonies and roses). Lavender and cornflowers are still modelled in code. Photographers and licences: [`public/flowers/CREDITS.md`](public/flowers/CREDITS.md). The cut-outs from CC BY-SA photos are shared under CC BY-SA 4.0.
+Thirteen of the fifteen flowers use 44 real photographs from Wikimedia Commons (public domain, CC0, CC BY or CC BY-SA), cut out and packed into `public/flowers/atlas.webp`. Each sits on a 3D stem with modelled leaves; each flower picks at random among the photos close to its colour (half of them mirrored), so beds do not repeat; varieties without a matching photo are recoloured from the closest one, or borrow a look-alike (ranunculus from peonies and roses). Lavender and cornflowers are still modelled in code. Photographers and licences: [`public/flowers/CREDITS.md`](public/flowers/CREDITS.md). The cut-outs from CC BY-SA photos are shared under CC BY-SA 4.0.
 
 ## License
 

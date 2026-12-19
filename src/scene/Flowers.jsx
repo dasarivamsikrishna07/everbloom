@@ -378,7 +378,7 @@ void main() {
   float a = (fract(aMeta.w * 0.159) - 0.5) * (spike > 0.5 ? 0.25 : 0.9);
   vec3 r2 = right * cos(a) + up * sin(a);
   vec3 u2 = up * cos(a) - right * sin(a);
-  vec2 sz = aCell.yz * aSize * grow * open;
+  vec2 sz = abs(aCell.yz) * aSize * grow * open; // a negative width mirrors the photo
   vec2 q = position.xy;
   vec3 c = head + toCam * 0.03 + (spike > 0.5 ? u2 * sz.y * 0.5 : u2 * sz.y * 0.12);
   vec3 wp = c + r2 * q.x * sz.x + u2 * q.y * sz.y;
@@ -408,7 +408,7 @@ void main() {
   vec4 t = texture2D(uPhoto, vUv);
   if (t.a < 0.5) discard;
   vec3 alb = t.rgb;
-  alb = mix(alb, clamp(pow(dot(alb, vec3(0.2126, 0.7152, 0.0722)), 1.5) * 1.35 * vTint.rgb, 0.0, 1.0), vTint.a);
+  alb = mix(alb, clamp(pow(dot(alb, vec3(0.2126, 0.7152, 0.0722)), 1.15) * 1.1 * vTint.rgb, 0.0, 1.0), vTint.a);
   gSunVis = cloudShadow(vW);
   // The photo already holds its own light and shade; ours only sets the overall level.
   vec3 col = shade(alb * 0.62, vN, vW, 0.9, 0.35);
@@ -664,7 +664,7 @@ function buildGeometries(flowers) {
     if (!pick) return; // size 0 hides it
     cell.set([pick.cell, pick.w, pick.h, sp.spike ? 1 : sp.glow ? 2 : 0], i * 4);
     tint.set([...pick.tint, pick.mix], i * 4);
-    const across = sp.spike ? f.stemH * 0.55 / pick.h : 2 * sp.len * (sp.layers > 2 ? 0.9 : 1.05) / Math.max(pick.w, pick.h);
+    const across = sp.spike ? f.stemH * 0.55 / pick.h : 2 * sp.len * (sp.layers > 2 ? 0.9 : 1.05) / Math.max(Math.abs(pick.w), pick.h);
     size[i] = across * f.scale * (PHOTO_SCALE[sp.id] ?? 1);
   });
   ph.setAttribute('aCell', IA(cell, 4));
