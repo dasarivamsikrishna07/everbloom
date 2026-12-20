@@ -50,7 +50,7 @@ void main() {
   alb = mix(alb, vec3(0.035, 0.07, 0.022), bed * 0.85);
   // The path is a mown lawn with stripes.
   float stripe = mod(floor((q.y + 100.0) / 1.1), 2.0);
-  vec3 lawn = mix(vec3(0.055, 0.15, 0.028), vec3(0.068, 0.172, 0.034), stripe) * (0.9 + 0.2 * csNoise(q * 6.0)) * mix(0.6, 1.3, fine);
+  vec3 lawn = mix(vec3(0.042, 0.105, 0.03), vec3(0.05, 0.12, 0.034), stripe) * (0.9 + 0.2 * csNoise(q * 6.0)) * mix(0.6, 1.3, fine);
   alb = mix(alb, lawn, path);
   vec3 nn = normalize(vN);
   vec3 bump = vec3(csNoise(q * 0.6) - 0.5, 0.0, csNoise(q * 0.6 + 13.0) - 0.5);

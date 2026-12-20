@@ -20,9 +20,9 @@ import ReelDirector from './ReelDirector.jsx';
 import Effects from './Effects.jsx';
 
 export const QUALITY = {
-  low: { grass: 90000, flowers: 2600, carpet: 35000, fireflies: 120, trees: 160, terrain: 120, mtn: [40, 200], drops: 2500, flakes: 1500 },
-  medium: { grass: 200000, flowers: 6000, carpet: 80000, fireflies: 220, trees: 260, terrain: 170, mtn: [56, 300], drops: 4000, flakes: 2500 },
-  high: { grass: 340000, flowers: 9000, carpet: 140000, fireflies: 320, trees: 360, terrain: 220, mtn: [70, 360], drops: 6000, flakes: 3500 },
+  low: { grass: 90000, flowers: 2600, carpet: 70000, cover: 1.7, fireflies: 120, trees: 160, terrain: 120, mtn: [40, 200], drops: 2500, flakes: 1500 },
+  medium: { grass: 200000, flowers: 6000, carpet: 120000, cover: 1.35, fireflies: 220, trees: 260, terrain: 170, mtn: [56, 300], drops: 4000, flakes: 2500 },
+  high: { grass: 340000, flowers: 9000, carpet: 170000, cover: 1.12, fireflies: 320, trees: 360, terrain: 220, mtn: [70, 360], drops: 6000, flakes: 3500 },
 };
 
 function Frame() {
@@ -50,7 +50,7 @@ export default function Scene({ quality }) {
       {on('grass') && <Grass count={q.grass} />}
       {on('trees') && <Trees count={q.trees} />}
       {on('flowers') && <Flowers wildCount={q.flowers} />}
-      {on('carpet') && <FlowerCarpet count={q.carpet} />}
+      {on('carpet') && <FlowerCarpet count={q.carpet} cover={q.cover} />}
       {on('fireflies') && <Fireflies count={q.fireflies} />}
       <Precip drops={q.drops} flakes={q.flakes} />
       <Constellation />

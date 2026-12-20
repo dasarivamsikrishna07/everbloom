@@ -66,6 +66,10 @@ void main() {
   vec3 base = vec3(0.012, 0.03, 0.008);
   vec3 alb = mix(base, tip, smoothstep(0.0, 0.85, vY));
   alb *= 1.0 + vStripe * 0.07;                         // faint mown stripes
+  // Mown lawn stands upright and catches full sun, which read as flat neon green. Real lawn is
+  // deeper and a little blue-grey next to flowers, so tone it down.
+  float mown = step(0.5, abs(vStripe));
+  alb = mix(alb, mix(vec3(dot(alb, vec3(0.3, 0.59, 0.11))), alb, 0.78) * 0.7, mown);
   alb *= 0.92 + 0.16 * abs(vSide);                     // a little midrib
   vec3 n = normalize(gl_FrontFacing ? vN : -vN);
   vec3 col = shade(alb, n, vW, 0.6, 1.1 * vY);

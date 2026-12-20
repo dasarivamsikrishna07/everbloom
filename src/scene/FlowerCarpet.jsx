@@ -18,6 +18,7 @@ attribute vec4 aSeed; // size, form, phase, fade hash
 attribute vec4 aCell; // atlas cell (-1 none), w, h, spike
 attribute vec4 aTint;
 uniform vec2 uAtlas;
+uniform float uCover; // how much far heads grow to cover the ground when there are fewer of them
 varying vec2 vUv;
 varying vec4 vTint;
 varying float vPhoto;
@@ -37,7 +38,10 @@ void main() {
   vPhoto = aCell.x >= 0.0 ? 1.0 : 0.0;
   vec2 cs = vPhoto > 0.5 ? abs(aCell.yz) / max(abs(aCell.y), aCell.z) : vec2(1.0);
   if (aCell.w > 0.5) { squash = 1.0; cs = abs(aCell.yz) / aCell.z; mv.y += aSeed.x * 0.5; }
-  mv.xy += position.xy * vec2(1.0, squash) * aSeed.x * cs;
+  // Further away, heads grow so the ground stays covered in flowers instead of thinning to specks.
+  float far = smoothstep(9.0, 45.0, d);
+  float sz = aSeed.x * mix(1.0, uCover, far) * (1.0 + smoothstep(35.0, 130.0, d) * 0.5);
+  mv.xy += position.xy * vec2(1.0, squash) * sz * cs;
   vec2 cr = vec2(mod(aCell.x, uAtlas.x), uAtlas.y - 1.0 - floor(aCell.x / uAtlas.x));
   vUv = (cr + 0.5 + position.xy * aCell.yz) / uAtlas;
   vTint = aTint;
@@ -92,7 +96,11 @@ void main() {
 // Forms: 0 rosette (roses, peonies, ranunculus), 1 rayed (daisies, sunflowers, marigolds), 2 open cup.
 const FORM = { rose: 0, peony: 0, ranunculus: 0, dahlia: 1, marigold: 1, daisy: 1, sunflower: 1, zinnia: 1, cornflower: 1 };
 
-export default function FlowerCarpet({ count = 30000 }) {
+// Share of heads placed inside the bed area along the path, where the eye lands first.
+const BED_SHARE = 0.22;
+const BEDS = { x: 7.2, zFrom: 9.5, zTo: -41 };
+
+export default function FlowerCarpet({ count = 30000, cover = 1 }) {
   const { geo, mat } = useMemo(() => {
     const plane = new PlaneGeometry(1, 1);
     const g = new InstancedBufferGeometry();
@@ -108,10 +116,19 @@ export default function FlowerCarpet({ count = 30000 }) {
     let n = 0;
     let guard = 0;
     while (n < count && guard++ < count * 8) {
-      const rr = 4 + Math.sqrt(rand()) * 96; // even by area, so the hills are as full as the valley
-      const a = rand() * Math.PI * 2;
-      const x = Math.cos(a) * rr;
-      const z = Math.sin(a) * rr;
+      let x;
+      let z;
+      if (n < count * BED_SHARE) {
+        // The beds: thick enough that they still read as beds past the modelled flowers.
+        x = (rand() * 2 - 1) * BEDS.x;
+        z = BEDS.zTo + rand() * (BEDS.zFrom - BEDS.zTo);
+      } else {
+        const r0 = 4 + Math.sqrt(rand()) * 96; // even by area, so the hills are as full as the valley
+        const a = rand() * Math.PI * 2;
+        x = Math.cos(a) * r0;
+        z = Math.sin(a) * r0;
+      }
+      const rr = Math.hypot(x, z);
       // Same plan as the garden: bed colours near, flower-farm stripes out to the hills.
       const plan = gardenAt(x, z);
       if (!plan) continue;
@@ -139,10 +156,10 @@ export default function FlowerCarpet({ count = 30000 }) {
     g.setAttribute('aTint', new InstancedBufferAttribute(tintA, 4));
     g.instanceCount = n;
     const m = new ShaderMaterial({
-      uniforms: { ...U, uPhoto: { value: photoTexture() }, uAtlas: { value: [PHOTO_COLS, PHOTO_ROWS] } },
+      uniforms: { ...U, uPhoto: { value: photoTexture() }, uAtlas: { value: [PHOTO_COLS, PHOTO_ROWS] }, uCover: { value: cover } },
       vertexShader: vert, fragmentShader: frag,
     });
     return { geo: g, mat: m };
-  }, [count]);
+  }, [count, cover]);
   return <mesh geometry={geo} material={mat} frustumCulled={false} />;
 }
