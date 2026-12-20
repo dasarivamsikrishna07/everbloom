@@ -62,7 +62,8 @@ void main() {
     return;
   }
   float scale = uLeafy > 1.5 ? 7.0 : 4.2;
-  float leaf = n3(vW * scale) * 0.65 + n3(vW * scale * 2.3 + 7.0) * 0.35;
+  float fine = n3(vW * scale * 5.5 + 2.0);   // single leaves and leaf sprays
+  float leaf = n3(vW * scale) * 0.5 + n3(vW * scale * 2.3 + 7.0) * 0.3 + fine * 0.2 * (1.0 - smoothstep(25.0, 70.0, camD));
   float edge = 1.0 - abs(dot(n, V));
   // Ragged leafy edge; up close more gaps open, far away the crown stays solid.
   float cut = (uLeafy > 1.5 ? 0.2 : 0.3) + edge * (uLeafy > 1.5 ? 0.3 : 0.38) - smoothstep(40.0, 120.0, camD) * 0.25;
@@ -74,7 +75,8 @@ void main() {
   float r = length(vIn);
   float ao = mix(0.32, 1.0, smoothstep(0.25, 1.0, r)) * mix(0.55, 1.0, smoothstep(-0.9, 0.5, vIn.y));
   ao *= mix(0.7, 1.0, smoothstep(cut, cut + 0.25, leaf));        // the gaps between leaves are dark
-  alb *= (0.7 + 0.6 * n3(vW * 13.0)) * ao;
+  alb *= (0.62 + 0.5 * n3(vW * 13.0) + 0.3 * (fine - 0.5) * (1.0 - smoothstep(25.0, 70.0, camD))) * ao;
+  alb *= mix(vec3(0.92, 1.02, 0.9), vec3(1.08, 0.98, 1.06), n3(vW * 0.35)); // a slightly different green tree to tree
   float sunSide = max(dot(N, uSunDir), 0.0);
   alb = mix(alb, alb * vec3(1.25, 1.22, 0.75), sunSide * 0.35); // sunlit leaves turn yellow-green
   vec3 col = shade(alb, N, vW, 0.3, uLeafy > 1.5 ? 0.15 : 0.45);
