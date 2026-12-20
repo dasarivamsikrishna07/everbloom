@@ -4,14 +4,14 @@ import { noise2 } from './noise.js';
 // The layout of the garden. One plan feeds the 3D flowers, the far flower carpet, the grass
 // and the ground colour, so beds, paths and fields line up at every distance.
 //
-//   You stand at the south end of a gravel path that runs away from you (toward -z).
+//   You stand at the south end of a mown lawn path, edged with stones, that runs away from you (toward -z).
 //   Beds line both sides of it, one flower and one colour per bed, with a cross path halfway.
 //   Beyond the beds, long stripes of flowers run toward the hills like a flower farm.
 //
 //          stripes | beds | path | beds | stripes
 //                  |  ▒▒  |  ░░  |  ▒▒  |
 //                  |  ▒▒  |  ░░  |  ▒▒  |
-//                  |      ░░░░░░░░      |   ← cross path
+//                  |      ░░░░░░░░      |   ← cross path, under the rose arch
 //                  |  ▒▒  |  ░░  |  ▒▒  |
 //                         you are here
 
@@ -107,7 +107,7 @@ function gardenCore(x, z, ax) {
 
 const f = (n) => n.toFixed(3);
 
-/** GLSL: gravel paths and bed soil, matching gardenAt, with soft edges. */
+/** GLSL: the lawn paths and bed soil, matching gardenAt, with soft edges. */
 export const GARDEN_GLSL = /* glsl */ `
 float gardenPath(vec2 p) {
   float ax = abs(p.x);

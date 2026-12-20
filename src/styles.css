@@ -612,11 +612,12 @@ input.link { min-width: 0; font-size: var(--step--1); text-overflow: ellipsis; c
 @media (min-width: 760px) and (min-height: 560px) {
   .sky-panel {
     position: fixed;
-    top: calc(var(--edge) + var(--safe-t) + 52px);
+    /* Clear of the masthead (wordmark + status line), which grows with the type size. */
+    top: calc(var(--edge) + var(--safe-t) + 4.25rem);
     right: calc(var(--edge) + var(--safe-r));
     width: 388px;
-    max-height: calc(100vh - var(--edge) - 52px - var(--dock-reserve) - var(--safe-t) - var(--safe-b));
-    max-height: calc(100dvh - var(--edge) - 52px - var(--dock-reserve) - var(--safe-t) - var(--safe-b));
+    max-height: calc(100vh - var(--edge) - 4.25rem - var(--dock-reserve) - var(--safe-t) - var(--safe-b));
+    max-height: calc(100dvh - var(--edge) - 4.25rem - var(--dock-reserve) - var(--safe-t) - var(--safe-b));
     border-radius: 24px 8px 24px 24px;
   }
 }
@@ -783,3 +784,7 @@ input.link { min-width: 0; font-size: var(--step--1); text-overflow: ellipsis; c
 /* Large monitors: the interface grows a little so it isn't a speck at 1920 × 1080 and up. */
 @media (min-width: 1680px) and (min-height: 940px) { :root { font-size: 106.25%; } }
 @media (min-width: 2300px) and (min-height: 1200px) { :root { font-size: 118.75%; } }
+
+/* The smallest sheets drop the how-to line (the first-visit hint says the same), so more ground stays free to plant on.
+   A visiting garden's note stays: it explains why planting is off. */
+@media (max-width: 380px), (max-height: 400px) { .panel.garden .note.tool-help { display: none; } }

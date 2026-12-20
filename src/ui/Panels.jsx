@@ -44,10 +44,13 @@ function Segmented({ value, options, onChange, label, className = '' }) {
   );
 }
 
+// Touch screens tap; everything else clicks.
+const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
+const TAP = TOUCH ? 'Tap' : 'Click';
 const TOOL_HELP = {
-  plant: 'Click to plant one. Drag to plant a row or a whole bed.',
+  plant: `${TAP} to plant one. Drag to plant a row or a whole bed.`,
   water: 'Hold and move over your flowers. Each watering grows them a quarter of the way.',
-  dig: 'Click a flower you planted to dig it up.',
+  dig: `${TAP} a flower you planted to dig it up.`,
 };
 
 export function PlantPanel() {
@@ -123,9 +126,9 @@ export function PlantPanel() {
           )}
         </>
       )}
-      <p className="note picked">
+      <p className={`note picked${visiting ? '' : ' tool-help'}`}>
         {visiting ? "This is a shared garden. Go back to yours, or keep a copy, to plant." : TOOL_HELP[gardenTool]}
-        <span className="turn-tip"> Turn the view with the right mouse button or two fingers.</span>
+        <span className="turn-tip">{TOUCH ? ' Turn the view with two fingers.' : ' Turn the view with the right mouse button or two fingers.'}</span>
       </p>
       <div className="row actions garden-foot">
         <span className="grow">

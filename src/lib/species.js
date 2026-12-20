@@ -1,4 +1,8 @@
-// Every flower is described by numbers the petal shader turns into geometry: no images anywhere.
+// Every flower is described by numbers. In the garden most species wear a photographed head
+// (src/lib/photos.js) on a modelled stem with modelled leaves; the petal numbers below still drive
+// the shader-made petals for lavender's spike, for any species without a usable photo, and the
+// colours, opening and closing, and sizes of all of them. Leaf shapes per species: LEAF_FORM in
+// src/scene/Flowers.jsx.
 //
 // petals    petals per ring                 layers     rings of petals (inner rings smaller, more closed)
 // golden    rings spiral by the golden angle (roses, peonies) instead of alternating
