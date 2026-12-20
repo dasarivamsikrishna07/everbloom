@@ -6,14 +6,15 @@ import { gardenLink } from '../lib/share.js';
 import { recordingSupported } from '../record/recorder.js';
 import { audio } from '../audio/engine.js';
 import SpeciesGlyph from './SpeciesGlyph.jsx';
-import { IconClose } from './icons.jsx';
+import { IconClose, IconDig, IconSeed, IconWater } from './icons.jsx';
 
-function Panel({ title, children, className = '' }) {
+function Panel({ title, aside, children, className = '' }) {
   const close = useStore((s) => s.closePanel);
   return (
     <section className={`panel ${className}`} aria-label={title}>
       <header className="panel-head">
         <h2>{title}</h2>
+        {aside && <span className="panel-aside">{aside}</span>}
         <button type="button" className="icon-btn" onClick={close} aria-label="Close panel"><IconClose /></button>
       </header>
       {children}
@@ -21,9 +22,9 @@ function Panel({ title, children, className = '' }) {
   );
 }
 
-function Segmented({ value, options, onChange, label }) {
+function Segmented({ value, options, onChange, label, className = '' }) {
   return (
-    <div className="segmented" role="radiogroup" onKeyDown={radioKeys} aria-label={label}>
+    <div className={`segmented ${className}`} role="radiogroup" onKeyDown={radioKeys} aria-label={label}>
       {options.map((o) => (
         <button
           type="button"
@@ -33,6 +34,7 @@ function Segmented({ value, options, onChange, label }) {
           className={value === o.value ? 'on' : ''}
           onClick={() => onChange(o.value)}
         >
+          {o.icon}
           {o.label}
         </button>
       ))}
@@ -65,12 +67,17 @@ export function PlantPanel() {
   const vi = variants[sp.id] ?? 0;
   const gardenTool = tool === 'look' ? 'plant' : tool;
   return (
-    <Panel title="Garden" className="garden">
+    <Panel title="Garden" className="garden" aside={plants.length ? `${plants.length} planted` : null}>
       <Segmented
         label="Garden tool"
+        className="tools"
         value={gardenTool}
         onChange={setTool}
-        options={[{ value: 'plant', label: 'Plant' }, { value: 'water', label: 'Water' }, { value: 'dig', label: 'Dig up' }]}
+        options={[
+          { value: 'plant', label: 'Plant', icon: <IconSeed /> },
+          { value: 'water', label: 'Water', icon: <IconWater /> },
+          { value: 'dig', label: 'Dig up', icon: <IconDig /> },
+        ]}
       />
       {gardenTool === 'plant' && (
         <>
@@ -86,11 +93,14 @@ export function PlantPanel() {
                 onClick={() => setSpecies(i)}
                 title={s.name}
               >
-                <SpeciesGlyph index={i} variant={variants[s.id] ?? 0} size={34} />
+                <SpeciesGlyph index={i} variant={variants[s.id] ?? 0} size={36} />
                 <span>{s.name}</span>
               </button>
             ))}
           </div>
+          {sp.variants.length === 1 && (
+            <div className="swatches"><span className="swatch-name">{sp.variants[0][0]} {sp.name.toLowerCase()}{sp.night ? ', opens at night' : ''}</span></div>
+          )}
           {sp.variants.length > 1 && (
             <div className="swatches" role="radiogroup" onKeyDown={radioKeys} aria-label={`${sp.name} colour`}>
               {sp.variants.map(([name, base, tip], i) => (
@@ -113,15 +123,21 @@ export function PlantPanel() {
       )}
       <p className="note picked">
         {visiting ? "This is a shared garden. Go back to yours, or keep a copy, to plant." : TOOL_HELP[gardenTool]}
-        {' '}Rotate the view with the right mouse button or two fingers.
+        <span className="turn-tip"> Turn the view with the right mouse button or two fingers.</span>
       </p>
-      <div className="row actions">
-        <Segmented
-          label="Growing time"
-          value={growMode}
-          onChange={setGrowMode}
-          options={[{ value: 'fast', label: 'Grows in 1 minute' }, { value: 'real', label: 'in 3 days' }]}
-        />
+      <div className="row actions garden-foot">
+        <span className="grow">
+          <span className="row-label" aria-hidden>Grows in</span>
+          <Segmented
+            label="Growing time"
+            value={growMode}
+            onChange={setGrowMode}
+            options={[
+              { value: 'fast', label: <><span className="sr-only">Grows in </span>1 minute</> },
+              { value: 'real', label: <><span className="sr-only">in </span>3 days</> },
+            ]}
+          />
+        </span>
         {confirming ? (
           <span className="confirm">
             Remove all {plants.length}?
@@ -173,7 +189,7 @@ export function StarsPanel() {
       <form className="row stack" onSubmit={submit}>
         <label className="field">
           <span>Message</span>
-          <input value={message} onChange={(e) => setMessage(e.target.value)} maxLength={32} placeholder="for you" autoComplete="off" />
+          <input className={style.script ? 'script' : 'bold'} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={32} placeholder="for you" autoComplete="off" />
         </label>
         <button type="submit" className="btn primary" disabled={!message.trim() || !!running}>
           {running ? 'Writing…' : 'Write it in the stars'}

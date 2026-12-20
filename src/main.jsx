@@ -2,6 +2,8 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/bricolage-grotesque/standard.css'; // weight + width + optical size
 import '@fontsource/dancing-script/700.css'; // handwriting for messages in the stars
+import '@fontsource-variable/fraunces/standard-italic.css'; // display italic (with optical size) for the wordmark
+import '@fontsource-variable/fraunces/soft.css'; // soft upright for panel titles
 import './styles.css';
 import App from './App.jsx';
 
