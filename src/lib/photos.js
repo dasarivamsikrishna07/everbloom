@@ -20,24 +20,34 @@ export function photoTexture() {
   return texture;
 }
 
+// Cut-outs that don't hold up in the garden: a tulip sliced flat across its base (it reads as a
+// hanging bell once the edge is roughened), one whose petals have collapsed open, and a yellow
+// marigold pompom whose fine ruffles turn to crumpled paper at garden distances.
+const WEAK = new Set(['tulip_red1', 'tulip_red3', 'marigold_yellow']);
+
 const bySpecies = {};
 for (const [key, cell] of Object.entries(ATLAS.cells)) {
+  if (WEAK.has(key)) continue;
   const sp = key.split('_')[0];
   // means are sRGB 0..1; compare in linear light like the variant colours
   const mean = new Color().setRGB(cell.mean[0], cell.mean[1], cell.mean[2], SRGBColorSpace);
-  (bySpecies[sp] ??= []).push({ ...cell, key, meanLin: mean });
+  const rec = { ...cell, key, meanLin: mean };
+  (bySpecies[sp] ??= []).push(rec);
+  bySpecies[key] = [rec]; // a lookalike can name one photo instead of a whole species
 }
 
 // How big a photographed head is relative to the modelled flower it replaces.
 export const PHOTO_SCALE = { tulip: 0.55, poppy: 0.62, lily: 0.72, daisy: 0.85, cosmos: 0.78, dahlia: 0.85, ranunculus: 0.9, rose: 1, sunflower: 1, peony: 0.85, marigold: 0.9, zinnia: 0.85, moonflower: 0.8 };
 
-const LOOKALIKE = { ranunculus: ['rose', 'peony'], zinnia: ['dahlia'] };
+// Similar-looking flowers that can lend a photo, with how much worse a match they count as.
+// An orange double zinnia is a far better French marigold than the one yellow pompom recoloured.
+const LOOKALIKE = { ranunculus: [['rose', 0.3], ['peony', 0.3]], zinnia: [['dahlia', 0.3]], marigold: [['zinnia_orange', 0.05]] };
 
 // Lavender florets: photographed whorls that texture each bud of the 3D lavender spike.
 export const BUD_CELLS = (bySpecies.lavbud ?? []).map((c) => [c.i, c.w, c.h]);
 export const BUD_MEAN = (bySpecies.lavbud ?? []).reduce((m, c) => m.add(c.meanLin.clone().multiplyScalar(1 / bySpecies.lavbud.length)), new Color(0, 0, 0));
 
-export const hasPhoto = (s) => !!bySpecies[SPECIES[s].id];
+export const hasPhoto = (s) => !!bySpecies[SPECIES[s].id] || (LOOKALIKE[SPECIES[s].id] ?? []).some(([o]) => bySpecies[o]);
 
 const tmp = new Color();
 const dist = (a, b) => {
@@ -54,10 +64,10 @@ const dist = (a, b) => {
 export function photoFor(s, v, rand = Math.random, far = false) {
   const sp = SPECIES[s];
   // From far off a lavender spike is just a purple tuft, so a floret photo stands in.
-  const own = bySpecies[sp.id] ?? (far && sp.spike ? bySpecies.lavbud : undefined);
+  const own = bySpecies[sp.id] ?? (far && sp.spike ? bySpecies.lavbud : hasPhoto(s) ? [] : undefined);
   if (!own) return null;
   // Similar-looking flowers can lend a photo when a species has none close to a colour.
-  const list = [...own.map((c) => ({ c, pen: 0 })), ...(LOOKALIKE[sp.id] ?? []).flatMap((o) => (bySpecies[o] ?? []).map((c) => ({ c, pen: 0.3 })))];
+  const list = [...own.map((c) => ({ c, pen: 0 })), ...(LOOKALIKE[sp.id] ?? []).flatMap(([o, pen]) => (bySpecies[o] ?? []).map((c) => ({ c, pen })))];
   const variant = sp.variants[v] ?? sp.variants[0];
   const want = tmp.set(variant[2]).lerp(new Color(variant[1]), 0.4);
   // Every photo near the wanted colour is a candidate; pick one at random so a bed of one
@@ -68,11 +78,19 @@ export function photoFor(s, v, rand = Math.random, far = false) {
   const scored = list.map(({ c, pen }) => ({ c, d: dist(c.meanLin, want) + pen + 0.8 * Math.abs(Math.log(lumOf(c.meanLin) / lumOf(want))) }));
   const min = Math.min(...scored.map((x) => x.d));
   const near = scored.filter((x) => x.d <= min + 0.3);
+  // A bed of one photo, even half mirrored, reads as copies: bring in the runner-up if it's close enough to recolour.
+  if (near.length < 2) {
+    const next = scored.filter((x) => x.d > min + 0.3).sort((a, b) => a.d - b.d)[0];
+    if (next && next.d <= min + 1.0) near.push(next);
+  }
   const best = near[Math.floor(rand() * near.length) % near.length].c;
   const bd = dist(best.meanLin, want);
   // Recolour keeps the photo's light and shade (its luminance) and takes the hue from the variant.
   const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
-  const k = 1 / Math.max(lum(best.meanLin), 0.02);
+  // A recoloured head keeps the photo's own light and shade around a petal-like brightness:
+  // pale targets (white, cream, blush) are capped so their shading isn't pushed off the top,
+  // which would leave a flat paper-white shape.
+  const k = Math.min(0.5 / Math.max(lum(want), 1e-3), 1) / Math.max(lum(best.meanLin), 0.02);
   const tint = [want.r * k, want.g * k, want.b * k].map((x) => Math.min(x, 6));
   const mixAmt = bd < 0.3 ? 0 : Math.min(0.92, (bd - 0.3) * 1.6);
   // Half are mirrored: a free second look for every photo.

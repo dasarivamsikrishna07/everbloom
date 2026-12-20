@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { radioKeys } from './radioKeys.js';
+import { useMoreBelow } from './useMoreBelow.js';
 import { useStore } from '../state/store.js';
 import { WEATHER_ORDER, WEATHER_PRESETS } from '../lib/weather.js';
 import { formatClock, guessLocation, sunPosition } from '../lib/sun.js';
@@ -65,6 +66,7 @@ function SkyChip() {
 }
 
 function SkyPanel() {
+  const moreRef = useMoreBelow();
   const sky = useStore((s) => s.sky);
   const weather = useStore((s) => s.weather);
   const setSkyMode = useStore((s) => s.setSkyMode);
@@ -99,7 +101,7 @@ function SkyPanel() {
   };
 
   return (
-    <section className="panel sky-panel" aria-label="Sky and weather">
+    <section ref={moreRef} className="panel sky-panel" aria-label="Sky and weather">
       <header className="panel-head">
         <h2>Sky and weather</h2>
         <button type="button" className="icon-btn" onClick={close} aria-label="Close panel"><IconClose /></button>

@@ -84,8 +84,20 @@ function useKeyboard() {
       if (typing || s.reel.phase !== 'idle') return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); s.undoPlant(); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const n = Number(e.key);
-      if (n >= 1 && n <= SPECIES.length) s.setSpecies(n - 1);
+      // 1–9 and 0 pick the first ten flowers; [ and ] step through all fifteen.
+      const pickSpecies = (i) => {
+        const n = SPECIES.length;
+        const next = ((i % n) + n) % n;
+        s.setSpecies(next);
+        // One note at a time, however fast the keys are pressed.
+        useStore.setState((st) => ({ toasts: st.toasts.filter((t) => !t.text.startsWith('Planting ')) }));
+        s.toast(`Planting ${SPECIES[next].name.toLowerCase()}`);
+      };
+      if (/^[0-9]$/.test(e.key)) {
+        const i = e.key === '0' ? 9 : Number(e.key) - 1;
+        if (i < SPECIES.length) pickSpecies(i);
+      } else if (e.key === ']') pickSpecies(s.species + 1);
+      else if (e.key === '[') pickSpecies(s.species - 1);
       else if (e.key === 'p') s.setTool('plant');
       else if (e.key === 'l') s.setTool('look');
     };

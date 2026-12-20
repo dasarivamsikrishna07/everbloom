@@ -757,8 +757,12 @@ input.link { min-width: 0; font-size: var(--step--1); text-overflow: ellipsis; c
   .sky-panel > .row.wrap .row-label { padding-top: 0; }
 }
 @media (max-height: 400px) and (min-width: 560px) {
-  /* Icons only; the label stays for screen readers. */
-  .dock-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* Very short (a phone on its side): compact labels under the icons, so the rail never turns into a row of guesses. */
+  .dock { padding: 4px; }
+  .dock-btn { gap: 0; min-height: 0; line-height: 1.05; }
+  .dock-btn span { font-size: 0.72rem; letter-spacing: 0; }
+  .dock-btn svg { width: 17px; height: 17px; }
+  .dock-gap { margin: 2px 12px; }
 }
 
 @media (max-height: 520px) { .slider-scale { display: none; } }
@@ -769,3 +773,13 @@ input.link { min-width: 0; font-size: var(--step--1); text-overflow: ellipsis; c
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
+
+/* A panel that scrolls fades out at the bottom while more of it is below. */
+.panel[data-more] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), rgb(0 0 0 / 0.25));
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), rgb(0 0 0 / 0.25));
+}
+
+/* Large monitors: the interface grows a little so it isn't a speck at 1920 × 1080 and up. */
+@media (min-width: 1680px) and (min-height: 940px) { :root { font-size: 106.25%; } }
+@media (min-width: 2300px) and (min-height: 1200px) { :root { font-size: 118.75%; } }

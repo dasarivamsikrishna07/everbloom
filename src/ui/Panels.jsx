@@ -6,12 +6,14 @@ import { gardenLink } from '../lib/share.js';
 import { recordingSupported } from '../record/recorder.js';
 import { audio } from '../audio/engine.js';
 import SpeciesGlyph from './SpeciesGlyph.jsx';
+import { useMoreBelow } from './useMoreBelow.js';
 import { IconClose, IconDig, IconSeed, IconWater } from './icons.jsx';
 
 function Panel({ title, aside, children, className = '' }) {
   const close = useStore((s) => s.closePanel);
+  const ref = useMoreBelow();
   return (
-    <section className={`panel ${className}`} aria-label={title}>
+    <section ref={ref} className={`panel ${className}`} aria-label={title}>
       <header className="panel-head">
         <h2>{title}</h2>
         {aside && <span className="panel-aside">{aside}</span>}

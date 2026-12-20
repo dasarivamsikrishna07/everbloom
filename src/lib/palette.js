@@ -11,9 +11,9 @@ const KEYS = [
   // Blue hour: violet zenith, rose and lavender at the horizon.
   { e: -4, zen: '#1b2058', hor: '#8a5a9a', glow: '#c25a78', sun: '#000000', sunI: 0.0, sky: '#8a78b8', skyI: 0.66, gnd: '#3a2e58', gndI: 0.32 },
   // Sunset: peach and pink sky over lavender, a low coral sun.
-  { e: 0, zen: '#2c3a86', hor: '#f49a7e', glow: '#ff7a4a', sun: '#ff7038', sunI: 0.6, sky: '#9a7ab0', skyI: 0.42, gnd: '#4a2e34', gndI: 0.14 },
+  { e: 0, zen: '#2c3a86', hor: '#f49a7e', glow: '#ff7a4a', sun: '#ff7038', sunI: 0.95, sky: '#b294b8', skyI: 0.58, gnd: '#6a4436', gndI: 0.22 },
   // Golden hour: warm, low, honey-coloured light.
-  { e: 4, zen: '#3d6cbc', hor: '#ffbe86', glow: '#ff9a52', sun: '#ff9a4e', sunI: 1.9, sky: '#a097bc', skyI: 0.5, gnd: '#5a4430', gndI: 0.17 },
+  { e: 4, zen: '#3d6cbc', hor: '#ffbe86', glow: '#ff9a52', sun: '#ff9a4e', sunI: 2.15, sky: '#aea2c2', skyI: 0.6, gnd: '#6a5034', gndI: 0.22 },
   { e: 12, zen: '#4a86d6', hor: '#ffd8a4', glow: '#ffb878', sun: '#ffbf7a', sunI: 2.7, sky: '#a4b8d6', skyI: 0.58, gnd: '#504a32', gndI: 0.19 },
   // Morning to midday: fresh and clear.
   { e: 28, zen: '#3f80dc', hor: '#c4e0f5', glow: '#fff0d0', sun: '#fff0db', sunI: 3.0, sky: '#a9c6e6', skyI: 0.65, gnd: '#4f5a3a', gndI: 0.2 },

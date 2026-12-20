@@ -18,6 +18,28 @@ import { BUD_CELLS, BUD_MEAN, PHOTO_COLS, PHOTO_ROWS, PHOTO_SCALE, hasPhoto, pho
 const DATA_W = 64;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5)); // 137.5°
 const KIND = { petal: 0, leaf: 1, bud: 2 };
+
+// Every species' own foliage, so a bed reads as tulips or poppies before you see a single head.
+//   len/width in metres, pow shapes the outline (under 1: widest near the base; over 1: toward the tip),
+//   edge: 0 smooth, 1 toothed, 2 cut into leaflets, 3 lobed, 4 fine and feathery. tone tints the green.
+const LEAF_FORM = {
+  default: { len: 0.16, width: 0.034, pow: 1.0, curl: 1, angle: 1, edge: 0, tone: [1, 1, 1] },
+  rose: { len: 0.11, width: 0.05, pow: 0.9, curl: 0.6, angle: 1.1, edge: 1, tone: [0.82, 0.86, 0.84] }, // dark, glossy, serrated
+  tulip: { len: 0.21, width: 0.055, pow: 0.75, curl: 1.15, angle: 0.75, edge: 0, tone: [0.86, 1.02, 1.08] }, // broad blue-green straps
+  sunflower: { len: 0.19, width: 0.095, pow: 0.62, curl: 0.7, angle: 1.2, edge: 1, tone: [1.12, 1.08, 0.9] }, // big coarse hearts
+  lavender: { len: 0.07, width: 0.009, pow: 1.0, curl: 0.5, angle: 0.8, edge: 0, tone: [1.3, 1.22, 1.25] }, // needle-thin, silver-grey
+  daisy: { len: 0.1, width: 0.022, pow: 1.4, curl: 0.8, angle: 1.0, edge: 1, tone: [1, 1.04, 0.95] }, // narrow and toothed
+  poppy: { len: 0.13, width: 0.045, pow: 1.0, curl: 0.7, angle: 1.1, edge: 3, tone: [1.12, 1.1, 1.08] }, // lobed, grey-green
+  lily: { len: 0.13, width: 0.019, pow: 0.9, curl: 0.6, angle: 0.9, edge: 0, tone: [1.05, 1.06, 0.94] }, // slim lances
+  peony: { len: 0.14, width: 0.06, pow: 0.9, curl: 0.7, angle: 1.1, edge: 3, tone: [0.8, 0.88, 0.9] }, // deep lobes, dark
+  marigold: { len: 0.1, width: 0.05, pow: 1.0, curl: 0.7, angle: 1.0, edge: 2, tone: [0.82, 0.9, 0.82] }, // fern-like leaflets
+  cornflower: { len: 0.12, width: 0.012, pow: 1.1, curl: 0.6, angle: 0.8, edge: 0, tone: [1.2, 1.15, 1.15] }, // grey threads
+  moonflower: { len: 0.12, width: 0.085, pow: 0.55, curl: 0.8, angle: 1.15, edge: 0, tone: [1, 1.05, 0.98] }, // broad hearts
+  ranunculus: { len: 0.09, width: 0.05, pow: 0.9, curl: 0.7, angle: 1.1, edge: 3, tone: [1, 1.04, 0.98] },
+  cosmos: { len: 0.1, width: 0.06, pow: 1.0, curl: 0.6, angle: 1.0, edge: 4, tone: [1.12, 1.12, 0.96] }, // fine as fennel
+  dahlia: { len: 0.13, width: 0.055, pow: 0.85, curl: 0.7, angle: 1.05, edge: 1, tone: [0.86, 0.92, 0.86] },
+  zinnia: { len: 0.11, width: 0.045, pow: 0.75, curl: 0.7, angle: 1.0, edge: 0, tone: [1.05, 1.05, 0.92] }, // rough ovals
+};
 // Photos taken face-on: these heads look up at the sky. The rest (roses, tulips…) are side views.
 const OPEN_FACED = new Set(['daisy', 'poppy', 'cosmos', 'zinnia', 'marigold', 'dahlia', 'cornflower', 'moonflower', 'lily']);
 
@@ -31,7 +53,9 @@ uniform float uLodFar;
 float lodFade(vec3 base) { return 1.0 - smoothstep(uLodFar - 6.0, uLodFar, distance(base, cameraPosition)); }
 #define HIDE { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
 vec3 stemPoint(vec3 base, float stemH, float phase, float s) {
-  return base + vec3(0.0, stemH * s, 0.0) + windOffset(base, phase) * stemH * s * s;
+  // No stem grows dead straight: each leans a little its own way and bows toward the top.
+  vec2 lean = vec2(cos(phase * 7.13), sin(phase * 7.13)) * (0.05 + 0.07 * fract(phase * 3.7));
+  return base + vec3(lean.x * s * s, s, lean.y * s * s) * stemH + windOffset(base, phase) * stemH * s * s;
 }
 float grownStem(float g) { return g <= 0.0 ? 0.0 : mix(0.06, 1.0, smoothstep(0.0, 0.6, g)); }
 vec3 rotAxis(vec3 p, vec3 k, float a) {
@@ -225,6 +249,12 @@ void main() {
     col *= 0.86 + 0.22 * h21(floor(vUv * vec2(5.0, 11.0)) + floor(vJit * 97.0));
     col *= mix(0.62, 1.0, smoothstep(0.0, 0.4, v));
     col *= mix(1.0, 0.8, smoothstep(0.32, 0.5, au));
+    // Each species' own leaf edge: 1 toothed, 2 cut into leaflets, 3 lobed, 4 fine and feathery.
+    float edgeStyle = vStyle.z;
+    if (edgeStyle > 0.5 && edgeStyle < 1.5) { if (au > 0.5 - 0.045 * abs(fract(v * 30.0) - 0.5) * 2.0) discard; }
+    else if (edgeStyle > 1.5 && edgeStyle < 2.5) { if (au > 0.07 && fract(v * 6.0 - au * 2.2) > 0.62) discard; }
+    else if (edgeStyle > 2.5 && edgeStyle < 3.5) { if (au > 0.5 - 0.3 * pow(abs(sin(v * 3.14159 * 3.0)), 3.0) * smoothstep(0.15, 0.4, v)) discard; }
+    else if (edgeStyle > 3.5) { if (au > 0.04 && fract(v * 11.0 - au * 3.0) > 0.32) discard; }
   }
   if (pattern > 2.5 && pattern < 3.5) col *= 1.0 - 0.12 * smoothstep(0.75, 1.0, cos(u * 46.0)) * (1.0 - v);
   if (pattern > 0.5 && pattern < 1.5 && v > 0.12 && v < 0.55) {
@@ -477,16 +507,22 @@ void main() {
   if (t.a < 0.5) discard;
   vec3 alb = t.rgb;
   float lum = dot(alb, vec3(0.2126, 0.7152, 0.0722));
-  alb = mix(alb, clamp(pow(lum, 1.15) * 1.1 * vTint.rgb, 0.0, 1.0), vTint.a);
+  vec3 rc = pow(lum, 1.15) * 1.1 * vTint.rgb;
+  rc = rc / (1.0 + max(max(rc.r, max(rc.g, rc.b)) - 0.7, 0.0)); // soft shoulder, never a hard clip
+  alb = mix(alb, rc, vTint.a);
   // Studio photos are punchier than flowers in a field: a touch less saturation, and no two
   // heads quite the same in brightness and warmth.
   float l2 = dot(alb, vec3(0.2126, 0.7152, 0.0722));
   float sat = max(alb.r, max(alb.g, alb.b)) - min(alb.r, min(alb.g, alb.b));
-  alb = mix(vec3(l2), alb, mix(0.9, 0.74, smoothstep(0.45, 0.9, sat))); // tame the most saturated reds and pinks
+  alb = mix(vec3(l2), alb, mix(0.96, 0.86, smoothstep(0.45, 0.9, sat))); // tame the most saturated reds and pinks, without turning orange to salmon
   alb *= 0.82 + 0.3 * vVar.x;
   alb *= vec3(1.0 + (vVar.y - 0.5) * 0.08, 1.0, 1.0 - (vVar.y - 0.5) * 0.08);
   // The lower part of a head sits in its own shade and in the shadow of its neighbours.
   alb *= mix(0.6, 1.0, smoothstep(-0.55, 0.3, vQ.y));
+  // Real white petals reflect about three quarters of the light, and studio photos clip to 1:
+  // roll the top end off so white flowers keep their veins and cupped shading in full sun.
+  float top = max(alb.r, max(alb.g, alb.b));
+  alb *= (top > 0.55 ? (0.55 + (top - 0.55) * 0.5) / top : 1.0);
   gSunVis = cloudShadow(vW);
   // The photo already holds its own light and shade; ours only sets the overall level.
   vec3 col = shade(alb * 0.62, vN, vW, 0.9, 0.35);
@@ -514,11 +550,14 @@ varying vec2 vQ;
 varying vec3 vW;
 ${LIGHT}
 float sh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float vn(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(sh(i), sh(i + vec2(1, 0)), f.x), mix(sh(i + vec2(0, 1)), sh(i + vec2(1, 1)), f.x), f.y); }
 void main() {
   float r = length(vQ);
-  float crumbs = sh(floor(vW.xz * 90.0));
-  float edge = 1.0 - smoothstep(0.55 + crumbs * 0.25, 1.0, r);
-  vec3 alb = mix(vec3(0.05, 0.03, 0.018), vec3(0.11, 0.07, 0.04), crumbs);
+  // Crumbly earth: soft clods at two sizes, never square pixels.
+  float clods = vn(vW.xz * 38.0) * 0.6 + vn(vW.xz * 110.0 + 7.0) * 0.4;
+  float edge = 1.0 - smoothstep(0.55 + clods * 0.25, 1.0, r);
+  vec3 alb = mix(vec3(0.045, 0.028, 0.017), vec3(0.1, 0.065, 0.038), smoothstep(0.2, 0.85, clods));
   vec3 col = fogged(shade(alb, vec3(0.0, 1.0, 0.0), vW, 0.2, 0.0), vW);
   gl_FragColor = vec4(col, edge * 0.92);
   ${OUTPUT}
@@ -666,11 +705,14 @@ function buildGeometries(flowers) {
     }
     const leaves = sp.leaves ?? 2;
     const ls = sp.leafScale ?? 1;
+    const lf = LEAF_FORM[sp.id] ?? LEAF_FORM.default;
+    const la = leafA.clone().multiply(new Color(...lf.tone));
+    const lb = leafB.clone().multiply(new Color(...lf.tone));
     for (let l = 0; l < leaves; l++) {
       const yaw = f.rot + l * 2.4 + (rand() - 0.5) * 0.8;
-      const ang = LEAF.angle * (0.75 + rand() * 0.45);
+      const ang = LEAF.angle * lf.angle * (0.75 + rand() * 0.45);
       const at = 0.1 + (l / Math.max(1, leaves)) * 0.62 + rand() * 0.06; // leaves all the way up the stem, not just at the foot
-      put(yaw, 0, at, KIND.leaf, [LEAF.len * ls * (0.8 + rand() * 0.45), LEAF.width * Math.sqrt(ls), LEAF.cup, LEAF.curl], [ang, ang, LEAF.pow, 0], leafA, leafB, [0, 0, 0, 0]);
+      put(yaw, 0, at, KIND.leaf, [lf.len * ls * (0.8 + rand() * 0.45), lf.width * Math.sqrt(ls), LEAF.cup, LEAF.curl * lf.curl], [ang, ang, lf.pow, 0], la, lb, [0, 0, lf.edge, 0]);
     }
   });
   pg.setAttribute('aFlower', IA(aFlower, 1));
