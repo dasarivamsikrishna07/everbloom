@@ -136,7 +136,7 @@ export default function Grass({ count = 60000 }) {
       const plan = mown ? null : gardenAt(tx, tz);
       const patch = fbm(tx * 0.09 + 2, tz * 0.09 - 6, 3) * 0.5 + 0.5;
       // Tuft height: a mown lawn on the path, leafy cover among flowers, meadow grass elsewhere.
-      let tuftH = mown ? 0.07 + rand() * 0.04 : plan?.bed ? 0.16 + rand() * 0.14 : 0.22 + patch * 0.32 + rand() * 0.12;
+      let tuftH = mown ? 0.045 + rand() * 0.025 : plan?.bed ? 0.16 + rand() * 0.14 : 0.22 + patch * 0.32 + rand() * 0.12;
       tuftH *= 1 - smoothstep(40, 80, r) * 0.35;
       const blades = mown ? 14 + Math.floor(rand() * 10) : 12 + Math.floor(rand() * 12);
       const spread = mown ? 0.16 : 0.13;
@@ -149,7 +149,7 @@ export default function Grass({ count = 60000 }) {
         const z = tz + Math.sin(ba) * bd;
         offsets.set([x, heightAt(x, z) - 0.02, z], n * 3);
         let tint = fbm(x * 0.04, z * 0.04, 2) * 0.5 + 0.3 + (rand() - 0.5) * 0.45 + (rand() < 0.07 ? 0.45 : 0);
-        if (mown) tint = 0.25 + rand() * 0.2;
+        if (mown) tint = 0.04 + rand() * 0.16; // freshly mown: even and green, no dry tips
         params.set([tuftH * (0.55 + rand() * 0.6), ba + (rand() - 0.5) * 1.0 - Math.PI / 2, rand() * 6.283, Math.min(1, Math.max(0, tint))], n * 4);
         shape.set([mown ? 0.1 : 0.15 + rand() * 0.6, mown ? 0.007 : 0.007 + rand() * 0.008, stripe], n * 3);
         n++;

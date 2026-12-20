@@ -48,6 +48,7 @@ const frag = /* glsl */ `
 varying vec3 vN;
 varying vec3 vW;
 uniform vec3 uHorizon;
+uniform vec3 uZenith;
 uniform float uDay;
 ${LIGHT}
 ${CLOUD_SHADOW}
@@ -60,8 +61,8 @@ void main() {
   // Forest on the lower slopes, as a canopy of dark tree crowns; meadow and scree higher up; bare rock on steep faces.
   float canopy = csNoise(q * 0.55) * 0.55 + csNoise(q * 1.9 + 3.0) * 0.45;
   vec3 forest = mix(vec3(0.03, 0.06, 0.03), vec3(0.07, 0.11, 0.045), canopy);
-  vec3 meadow = mix(vec3(0.12, 0.16, 0.06), vec3(0.2, 0.2, 0.09), csNoise(q * 0.08));
-  vec3 rock = mix(vec3(0.2, 0.19, 0.17), vec3(0.32, 0.31, 0.29), csNoise(q * 0.3 + 9.0));
+  vec3 meadow = mix(vec3(0.055, 0.1, 0.04), vec3(0.11, 0.15, 0.065), csNoise(q * 0.08)); // green alpine pasture, not dry khaki
+  vec3 rock = mix(vec3(0.16, 0.16, 0.16), vec3(0.27, 0.27, 0.28), csNoise(q * 0.3 + 9.0));
   float treeLine = 62.0 + csNoise(q * 0.02) * 20.0;
   float forested = (1.0 - smoothstep(treeLine - 15.0, treeLine + 10.0, hgt)) * (1.0 - smoothstep(0.35, 0.55, slope));
   forested *= smoothstep(0.35, 0.55, csNoise(q * 0.03 + 2.0) + 0.25);  // clearings
@@ -74,7 +75,8 @@ void main() {
   // Aerial perspective: distance turns it toward the sky colour at the horizon.
   float d = length(vW - cameraPosition);
   float haze = 1.0 - exp(-pow(d * max(uFogDensity, 0.002) * 0.75, 1.2));
-  vec3 air = mix(uFogColor, uHorizon, 0.45 * uDay); // by night, the same haze as everything else
+  vec3 air = mix(uFogColor, uHorizon, 0.6 * uDay); // by night, the same haze as everything else
+  air = mix(air, uZenith * 1.15 + uHorizon * 0.15, 0.32 * uDay);   // distance turns hills blue, as air does
   col = mix(col, air, clamp(haze, 0.0, 0.94));
   gl_FragColor = vec4(col, 1.0);
   ${OUTPUT}

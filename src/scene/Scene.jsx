@@ -18,6 +18,8 @@ import FlowerCarpet from './FlowerCarpet.jsx';
 import Fireflies from './Fireflies.jsx';
 import ReelDirector from './ReelDirector.jsx';
 import Effects from './Effects.jsx';
+import Arbor from './Arbor.jsx';
+import Details from './Details.jsx';
 
 export const QUALITY = {
   low: { grass: 90000, flowers: 2600, carpet: 70000, cover: 1.7, fireflies: 120, trees: 160, terrain: 120, mtn: [40, 200], drops: 2500, flakes: 1500 },
@@ -50,6 +52,8 @@ export default function Scene({ quality }) {
       {on('grass') && <Grass count={q.grass} />}
       {on('trees') && <Trees count={q.trees} />}
       {on('flowers') && <Flowers wildCount={q.flowers} />}
+      {on('arbor') && <Arbor />}
+      {on('details') && <Details flying={quality === 'low' ? 60 : 140} fallen={quality === 'low' ? 500 : 900} />}
       {on('carpet') && <FlowerCarpet count={q.carpet} cover={q.cover} />}
       {on('fireflies') && <Fireflies count={q.fireflies} />}
       <Precip drops={q.drops} flakes={q.flakes} />

@@ -49,5 +49,6 @@ export const U = {
   uMoonPhase: { value: 0.3 },
   uRain: { value: 0 },
   uSnow: { value: 0 },
+  uWet: { value: 0 }, // how wet the plants are: rises with rain, dries slowly after
   uDpr: { value: 1 },
 };

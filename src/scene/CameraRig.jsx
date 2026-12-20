@@ -8,8 +8,9 @@ import { heightAt } from '../lib/terrain.js';
 import { easeInOutCubic } from '../lib/random.js';
 
 const INTRO_FROM = new Vector3(0, 34, 62);
-const HOME = new Vector3(0, 2.7, 9.5);
-const HOME_TARGET = new Vector3(0, 0.6, 0);
+// Standing at the head of the path, looking down it to the far beds, the hills and the sky.
+const HOME = new Vector3(0, 2.3, 10.5);
+const HOME_TARGET = new Vector3(0, 1.25, -4);
 const INTRO_SECONDS = 4.8;
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;

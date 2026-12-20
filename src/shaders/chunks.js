@@ -59,6 +59,7 @@ uniform vec3 uGroundAmb;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
 uniform float uFlash;
+uniform float uWet;
 float gSunVis = 1.0; // set from cloudShadow() by callers that want moving cloud shadows
 vec3 shade(vec3 albedo, vec3 n, vec3 wp, float wrap, float trans) {
   vec3 V = normalize(cameraPosition - wp);
@@ -68,7 +69,11 @@ vec3 shade(vec3 albedo, vec3 n, vec3 wp, float wrap, float trans) {
   float moonUp = smoothstep(-0.05, 0.08, uMoonDir.y);
   float mdiff = max((dot(n, uMoonDir) + wrap) / (1.0 + wrap), 0.0) * moonUp;
   vec3 hemi = mix(uGroundAmb, uSkyAmb, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
-  return albedo * (hemi + uSunColor * (diff + back) * gSunVis + uMoonColor * mdiff + vec3(uFlash));
+  // Wet leaves and petals: a little darker, with a glossy glint and a sheen of sky.
+  vec3 wetAlb = albedo * (1.0 - uWet * 0.22);
+  float fres = pow(1.0 - max(dot(n, V), 0.0), 3.0);
+  vec3 wetSpec = (uSunColor * pow(max(dot(reflect(-uSunDir, n), V), 0.0), 48.0) * 0.35 * gSunVis + uSkyAmb * fres * 0.12) * uWet;
+  return wetAlb * (hemi + uSunColor * (diff + back) * gSunVis + uMoonColor * mdiff + vec3(uFlash)) + wetSpec;
 }
 vec3 fogged(vec3 c, vec3 wp) {
   float d = length(wp - cameraPosition);

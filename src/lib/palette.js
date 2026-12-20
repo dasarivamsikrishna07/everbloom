@@ -5,12 +5,17 @@ import { clamp, smoothstep } from './random.js';
 // converts them to linear when we set them on a Color, so shaders work in linear light.
 // sunI / skyI / gndI are intensities folded into the light colours.
 const KEYS = [
-  { e: -20, zen: '#050a1e', hor: '#16244f', glow: '#000000', sun: '#000000', sunI: 0.0, sky: '#5470c0', skyI: 0.55, gnd: '#223260', gndI: 0.3 },
-  { e: -10, zen: '#081030', hor: '#1f2d62', glow: '#1a1238', sun: '#000000', sunI: 0.0, sky: '#5a70c4', skyI: 0.6, gnd: '#253060', gndI: 0.3 },
-  { e: -4, zen: '#131d4c', hor: '#5a4a86', glow: '#a14b5a', sun: '#000000', sunI: 0.0, sky: '#6a6aa8', skyI: 0.6, gnd: '#2f2848', gndI: 0.3 },
-  { e: 0, zen: '#1f3270', hor: '#e9876a', glow: '#ff6a3d', sun: '#ff6a35', sunI: 0.45, sky: '#7a6a9a', skyI: 0.32, gnd: '#3a2a2a', gndI: 0.1 },
-  { e: 4, zen: '#3466b4', hor: '#ffb57a', glow: '#ff8a4a', sun: '#ff8d4c', sunI: 1.5, sky: '#8a93bc', skyI: 0.45, gnd: '#4a3a2a', gndI: 0.14 },
-  { e: 12, zen: '#4a86d6', hor: '#ffd29a', glow: '#ffb070', sun: '#ffc584', sunI: 2.6, sky: '#9fb6d6', skyI: 0.55, gnd: '#4a4a32', gndI: 0.18 },
+  // Night: deep blue to violet, with enough moonlit sky light that the garden still reads.
+  { e: -20, zen: '#060b26', hor: '#1d2760', glow: '#0a0820', sun: '#000000', sunI: 0.0, sky: '#6d80d8', skyI: 0.78, gnd: '#2a3470', gndI: 0.42 },
+  { e: -10, zen: '#0a1036', hor: '#2a2c6e', glow: '#2a1a4a', sun: '#000000', sunI: 0.0, sky: '#7480d0', skyI: 0.78, gnd: '#2c3068', gndI: 0.4 },
+  // Blue hour: violet zenith, rose and lavender at the horizon.
+  { e: -4, zen: '#1b2058', hor: '#8a5a9a', glow: '#c25a78', sun: '#000000', sunI: 0.0, sky: '#8a78b8', skyI: 0.66, gnd: '#3a2e58', gndI: 0.32 },
+  // Sunset: peach and pink sky over lavender, a low coral sun.
+  { e: 0, zen: '#2c3a86', hor: '#f49a7e', glow: '#ff7a4a', sun: '#ff7038', sunI: 0.6, sky: '#9a7ab0', skyI: 0.42, gnd: '#4a2e34', gndI: 0.14 },
+  // Golden hour: warm, low, honey-coloured light.
+  { e: 4, zen: '#3d6cbc', hor: '#ffbe86', glow: '#ff9a52', sun: '#ff9a4e', sunI: 1.9, sky: '#a097bc', skyI: 0.5, gnd: '#5a4430', gndI: 0.17 },
+  { e: 12, zen: '#4a86d6', hor: '#ffd8a4', glow: '#ffb878', sun: '#ffbf7a', sunI: 2.7, sky: '#a4b8d6', skyI: 0.58, gnd: '#504a32', gndI: 0.19 },
+  // Morning to midday: fresh and clear.
   { e: 28, zen: '#3f80dc', hor: '#c4e0f5', glow: '#fff0d0', sun: '#fff0db', sunI: 3.0, sky: '#a9c6e6', skyI: 0.65, gnd: '#4f5a3a', gndI: 0.2 },
   { e: 75, zen: '#2c68cc', hor: '#cde6f7', glow: '#ffffff', sun: '#ffffff', sunI: 3.2, sky: '#b4d0ee', skyI: 0.7, gnd: '#566040', gndI: 0.22 },
 ];

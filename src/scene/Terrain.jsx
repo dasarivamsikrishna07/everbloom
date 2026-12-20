@@ -67,7 +67,7 @@ void main() {
 
 const MEADOW = new Color('#2f4a1c');
 const MOSS = new Color('#41592a');
-const DRY = new Color('#6b6236');
+const DRY = new Color('#4f5a30'); // sun-dried crests, still green: a garden valley, not a steppe
 const EARTH = new Color('#4a3a26');
 const ROCK = new Color('#5d5a52');
 
