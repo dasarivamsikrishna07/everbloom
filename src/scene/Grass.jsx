@@ -65,10 +65,13 @@ void main() {
   vec3 tip = vTint < 0.7 ? mix(fresh, yellowish, vTint / 0.7) : mix(yellowish, straw, (vTint - 0.7) / 0.3);
   vec3 base = vec3(0.012, 0.03, 0.008);
   vec3 alb = mix(base, tip, smoothstep(0.0, 0.85, vY));
-  alb *= 1.0 + vStripe * 0.07;                         // faint mown stripes
+  alb *= 1.0 + vStripe * 0.07 * step(0.5, abs(vStripe)); // faint mown stripes
   // Mown lawn stands upright and catches full sun, which read as flat neon green. Real lawn is
   // deeper and a little blue-grey next to flowers, so tone it down.
   float mown = step(0.5, abs(vStripe));
+  // In the beds the cover sits in the shade of the flowers: deeper, bluer green, like foliage.
+  float bedCover = step(0.1, abs(vStripe)) * (1.0 - mown);
+  alb = mix(alb, alb * vec3(0.55, 0.68, 0.6), bedCover);
   alb = mix(alb, mix(vec3(dot(alb, vec3(0.3, 0.59, 0.11))), alb, 0.78) * 0.7, mown);
   alb *= 0.92 + 0.16 * abs(vSide);                     // a little midrib
   vec3 n = normalize(gl_FrontFacing ? vN : -vN);
@@ -137,7 +140,8 @@ export default function Grass({ count = 60000 }) {
       tuftH *= 1 - smoothstep(40, 80, r) * 0.35;
       const blades = mown ? 14 + Math.floor(rand() * 10) : 12 + Math.floor(rand() * 12);
       const spread = mown ? 0.16 : 0.13;
-      const stripe = mown ? (Math.floor((tz + 100) / 1.1) % 2 ? 1 : -1) : 0;
+      // aShape.z: ±1 mown stripe, 0.3 leafy cover under the flowers in a bed, 0 meadow.
+      const stripe = mown ? (Math.floor((tz + 100) / 1.1) % 2 ? 1 : -1) : plan?.bed ? 0.3 : 0;
       for (let b = 0; b < blades && n < count; b++) {
         const ba = rand() * Math.PI * 2;
         const bd = Math.sqrt(rand()) * spread;

@@ -24,7 +24,7 @@ export const SPECIES = [
   {
     id: 'rose', name: 'Rose', round: true, sepals: 5, petals: 5, layers: 7, golden: true, len: 0.09, width: 0.088, pow: 1.8,
     cup: 0.9, roll: 0.55, curl: -0.45, closed: 0.02, open: 0.95, shrink: 0.08, tighten: 0.24, closes: false, ruffle: 0.06,
-    center: '#7a0d1c', centerSize: 0.01, stem: [0.48, 0.72], pattern: 0, leaves: 3, leafScale: 0.85, note: 0,
+    center: '#7a0d1c', centerSize: 0.01, stem: [0.48, 0.72], pattern: 0, leaves: 5, leafScale: 0.8, note: 0,
     variants: [
       ['Red', '#4d0612', '#c4102a'], ['Pink', '#b8476c', '#f79bb5'], ['White', '#d6cfbf', '#fffaf2'],
       ['Yellow', '#c48f12', '#ffe066'], ['Peach', '#d0714f', '#ffc3a0'],
@@ -119,4 +119,4 @@ export const SPECIES = [
   },
 ];
 
-export const LEAF = { len: 0.16, width: 0.034, pow: 1.0, cup: 0.45, curl: 0.95, angle: 1.0, base: '#1f421c', tip: '#4a7a31' };
+export const LEAF = { len: 0.16, width: 0.034, pow: 1.0, cup: 0.45, curl: 0.95, angle: 1.0, base: '#1c3519', tip: '#3f6330' };

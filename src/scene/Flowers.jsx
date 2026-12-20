@@ -18,6 +18,8 @@ import { BUD_CELLS, BUD_MEAN, PHOTO_COLS, PHOTO_ROWS, PHOTO_SCALE, hasPhoto, pho
 const DATA_W = 64;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5)); // 137.5°
 const KIND = { petal: 0, leaf: 1, bud: 2 };
+// Photos taken face-on: these heads look up at the sky. The rest (roses, tulips…) are side views.
+const OPEN_FACED = new Set(['daisy', 'poppy', 'cosmos', 'zinnia', 'marigold', 'dahlia', 'cornflower', 'moonflower', 'lily']);
 
 // ── Shaders ────────────────────────────────────────────────────────────────────────────────
 
@@ -212,6 +214,18 @@ void main() {
     col *= 1.0 - min(vRing * 0.045, 0.3);                               // inner rings sit in shade
     col *= 0.9 + 0.2 * vJit;                                            // no two petals quite alike
   }
+  if (vKind > 0.5 && vKind < 1.5) {
+    // Leaves: a pale midrib, side veins running out to the edge, a few darker blotches and a
+    // shaded base, so they read as leaf tissue instead of smooth green plastic.
+    float au = abs(u);
+    float mid = 1.0 - smoothstep(0.012, 0.045, au);
+    float lat = smoothstep(0.9, 1.0, cos(v * 26.0 - au * 10.0 + vJit * 6.0)) * smoothstep(0.04, 0.12, au);
+    col = mix(col, col * vec3(1.3, 1.32, 1.05), mid * 0.55);
+    col *= 1.0 - lat * 0.16;
+    col *= 0.86 + 0.22 * h21(floor(vUv * vec2(5.0, 11.0)) + floor(vJit * 97.0));
+    col *= mix(0.62, 1.0, smoothstep(0.0, 0.4, v));
+    col *= mix(1.0, 0.8, smoothstep(0.32, 0.5, au));
+  }
   if (pattern > 2.5 && pattern < 3.5) col *= 1.0 - 0.12 * smoothstep(0.75, 1.0, cos(u * 46.0)) * (1.0 - v);
   if (pattern > 0.5 && pattern < 1.5 && v > 0.12 && v < 0.55) {
     vec2 cell = floor(vUv * vec2(9.0, 18.0));
@@ -265,7 +279,7 @@ void main() {
   float g = flowerData(aFlower).g;
   float s = position.y;
   float stemH = aMeta.x * grownStem(g);
-  float radius = mix(0.009, 0.0055, s) * aMeta.z * (0.55 + aMeta.x * 0.55) * lodFade(aBase);
+  float radius = mix(0.0062, 0.0036, s) * aMeta.z * (0.55 + aMeta.x * 0.55) * (0.8 + 0.4 * fract(aMeta.w * 1.9)) * lodFade(aBase); // under a centimetre, like a real stem
   vec3 wp = stemPoint(aBase, stemH, aMeta.y, s) + vec3(position.x, 0.0, position.z) * radius;
   vN = normalize(vec3(position.x, 0.0, position.z));
   vW = wp;
@@ -281,7 +295,7 @@ varying float vS;
 ${LIGHT}
 ${CLOUD_SHADOW}
 void main() {
-  vec3 alb = mix(vec3(0.03, 0.07, 0.02), vec3(0.11, 0.24, 0.06), vS);
+  vec3 alb = mix(vec3(0.03, 0.055, 0.022), vec3(0.08, 0.15, 0.05), vS); // a real stem: deep, slightly grey green
   gSunVis = cloudShadow(vW);
   gl_FragColor = vec4(fogged(shade(alb, normalize(vN), vW, 0.5, 0.4), vW), 1.0);
   ${OUTPUT}
@@ -365,6 +379,7 @@ attribute vec4 aMeta;
 attribute vec4 aCell; // atlas cell, width, height (fractions of a cell), spike (1) or night glow (2)
 attribute vec4 aTint; // recolour rgb, amount
 attribute float aSize;
+attribute float aFace; // 0 side-view photo: card toward you; 1 open face: looks at the sky; 2 follows the sun
 uniform vec2 uAtlas;
 varying vec2 vUv;
 varying vec4 vTint;
@@ -372,6 +387,8 @@ varying vec3 vW;
 varying vec3 vN;
 varying float vBrush;
 varying float vGlow;
+varying vec2 vQ;
+varying vec2 vVar;
 ${WIND}
 ${FLOWER_DATA}
 ${STEM}
@@ -390,24 +407,38 @@ void main() {
   grow *= smoothstep(0.35, 0.9, distance(head, cameraPosition));
   float open = spike > 0.5 ? 1.0 : mix(0.3, 1.0, fd.r);
   vec3 toCam = normalize(cameraPosition - head);
-  vec3 side = cross(vec3(0.0, 1.0, 0.0), toCam);
-  vec3 right = length(side) > 1e-3 ? normalize(side) : vec3(1.0, 0.0, 0.0);
-  vec3 up = spike > 0.5 ? vec3(0.0, 1.0, 0.0) : normalize(cross(toCam, right));
+  // Open flowers look up at the sky (or follow the sun), each leaning its own way, so from eye
+  // height you see them foreshortened like real ones instead of every face turned to you.
+  vec3 n = toCam;
+  if (aFace > 0.5 && spike < 0.5) {
+    float az = aMeta.w * 2.7 + aMeta.y;
+    vec3 lean = vec3(cos(az), 0.0, sin(az));
+    vec3 faceDir = normalize(vec3(0.0, 1.0, 0.0) + lean * (0.45 + 0.35 * fract(aMeta.w * 3.7)));
+    if (aFace > 1.5) faceDir = normalize(vec3(uSunDir.x, 0.0, uSunDir.z) + vec3(0.0, 0.55 + max(uSunDir.y, 0.0), 0.0) + lean * 0.25);
+    n = normalize(faceDir + toCam * 0.38);
+    float dd = dot(n, toCam);
+    if (dd < 0.32) n = normalize(n + toCam * (0.32 - dd) * 2.5); // never seen edge-on or from behind
+  }
+  vec3 side = cross(vec3(0.0, 1.0, 0.0), n);
+  vec3 right = length(side) > 1e-3 ? normalize(side) : normalize(cross(vec3(0.0, 0.0, 1.0), n));
+  vec3 up = spike > 0.5 ? vec3(0.0, 1.0, 0.0) : normalize(cross(n, right));
   // A little turn of each head in the picture plane so neighbours never look stamped.
   float a = (fract(aMeta.w * 0.159) - 0.5) * (spike > 0.5 ? 0.25 : 0.9);
   vec3 r2 = right * cos(a) + up * sin(a);
   vec3 u2 = up * cos(a) - right * sin(a);
   vec2 sz = abs(aCell.yz) * aSize * grow * open; // a negative width mirrors the photo
   vec2 q = position.xy;
-  vec3 c = head + toCam * 0.03 + (spike > 0.5 ? u2 * sz.y * 0.5 : u2 * sz.y * 0.12);
+  vec3 c = head + toCam * 0.03 + (spike > 0.5 ? u2 * sz.y * 0.5 : aFace > 0.5 ? n * 0.01 : u2 * sz.y * 0.12);
   vec3 wp = c + r2 * q.x * sz.x + u2 * q.y * sz.y;
   float cell = aCell.x;
   vec2 cr = vec2(mod(cell, uAtlas.x), uAtlas.y - 1.0 - floor(cell / uAtlas.x));
   vUv = (cr + 0.5 + q * aCell.yz) / uAtlas;
   vTint = aTint;
   vW = wp;
-  vN = normalize(toCam + vec3(0.0, 0.6, 0.0));
+  vN = normalize(n + vec3(0.0, 0.5, 0.0));
   vBrush = fd.b;
+  vQ = q;
+  vVar = vec2(fract(aMeta.w * 7.31 + aFlower * 0.137), fract(aMeta.y * 5.17 + aFlower * 0.071));
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
   if (grow * open < 0.001) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
@@ -421,13 +452,25 @@ varying vec4 vTint;
 varying vec3 vW;
 varying vec3 vN;
 varying float vBrush;
+varying vec2 vQ;
+varying vec2 vVar;
 ${LIGHT}
 ${CLOUD_SHADOW}
 void main() {
   vec4 t = texture2D(uPhoto, vUv);
   if (t.a < 0.5) discard;
   vec3 alb = t.rgb;
-  alb = mix(alb, clamp(pow(dot(alb, vec3(0.2126, 0.7152, 0.0722)), 1.15) * 1.1 * vTint.rgb, 0.0, 1.0), vTint.a);
+  float lum = dot(alb, vec3(0.2126, 0.7152, 0.0722));
+  alb = mix(alb, clamp(pow(lum, 1.15) * 1.1 * vTint.rgb, 0.0, 1.0), vTint.a);
+  // Studio photos are punchier than flowers in a field: a touch less saturation, and no two
+  // heads quite the same in brightness and warmth.
+  float l2 = dot(alb, vec3(0.2126, 0.7152, 0.0722));
+  float sat = max(alb.r, max(alb.g, alb.b)) - min(alb.r, min(alb.g, alb.b));
+  alb = mix(vec3(l2), alb, mix(0.9, 0.74, smoothstep(0.45, 0.9, sat))); // tame the most saturated reds and pinks
+  alb *= 0.82 + 0.3 * vVar.x;
+  alb *= vec3(1.0 + (vVar.y - 0.5) * 0.08, 1.0, 1.0 - (vVar.y - 0.5) * 0.08);
+  // The lower part of a head sits in its own shade and in the shadow of its neighbours.
+  alb *= mix(0.6, 1.0, smoothstep(-0.55, 0.3, vQ.y));
   gSunVis = cloudShadow(vW);
   // The photo already holds its own light and shade; ours only sets the overall level.
   vec3 col = shade(alb * 0.62, vN, vW, 0.9, 0.35);
@@ -513,7 +556,7 @@ function flowerRecord(s, v, x, z, rand, plantedAt) {
   const sp = SPECIES[s];
   return {
     s, v: Math.min(v ?? 0, sp.variants.length - 1), x, z, y: heightAt(x, z),
-    scale: (plantedAt == null ? 2.0 : 2.2) * (0.78 + rand() * 0.45),
+    scale: (plantedAt == null ? 1.6 : 1.75) * (0.75 + rand() * 0.5), // close to life size, so leaves show between heads
     stemH: lerp(sp.stem[0], sp.stem[1], rand()),
     phase: rand() * 6.283,
     tilt: rand() * 6.283,
@@ -610,7 +653,7 @@ function buildGeometries(flowers) {
     for (let l = 0; l < leaves; l++) {
       const yaw = f.rot + l * 2.4 + (rand() - 0.5) * 0.8;
       const ang = LEAF.angle * (0.75 + rand() * 0.45);
-      const at = 0.12 + (l / Math.max(1, leaves)) * 0.45 + rand() * 0.06;
+      const at = 0.1 + (l / Math.max(1, leaves)) * 0.62 + rand() * 0.06; // leaves all the way up the stem, not just at the foot
       put(yaw, 0, at, KIND.leaf, [LEAF.len * ls * (0.8 + rand() * 0.45), LEAF.width * Math.sqrt(ls), LEAF.cup, LEAF.curl], [ang, ang, LEAF.pow, 0], leafA, leafB, [0, 0, 0, 0]);
     }
   });
@@ -686,8 +729,10 @@ function buildGeometries(flowers) {
   const cell = new Float32Array(N * 4);
   const tint = new Float32Array(N * 4);
   const size = new Float32Array(N);
+  const face = new Float32Array(N);
   flowers.forEach((f, i) => {
     const sp = SPECIES[f.s];
+    face[i] = sp.faceSun ? 2 : OPEN_FACED.has(sp.id) ? 1 : 0;
     const pick = photoFor(f.s, f.v, mulberry32(f.seed * 131 + f.s * 7 + 3));
     if (!pick) return; // size 0 hides it
     cell.set([pick.cell, pick.w, pick.h, sp.spike ? 1 : sp.glow ? 2 : 0], i * 4);
@@ -698,6 +743,7 @@ function buildGeometries(flowers) {
   ph.setAttribute('aCell', IA(cell, 4));
   ph.setAttribute('aTint', IA(tint, 4));
   ph.setAttribute('aSize', IA(size, 1));
+  ph.setAttribute('aFace', IA(face, 1));
   return { pg, pgl, sg, cg, soil, ph };
 }
 

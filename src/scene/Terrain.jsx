@@ -47,7 +47,11 @@ void main() {
   float tuss = csNoise(q * 0.9 + 2.0) * 0.6 + csNoise(q * 3.1) * 0.4;
   alb *= mix(1.0, mix(0.7, 1.18, tuss), smoothstep(15.0, 40.0, camD));
   // Leafy cover under the flower beds.
-  alb = mix(alb, vec3(0.035, 0.07, 0.022), bed * 0.85);
+  // Leafy cover and bits of dark soil under the beds, with the same fine texture as the rest.
+  float clump = csNoise(q * 4.0 + 9.0) * 0.6 + csNoise(q * 13.0) * 0.4;
+  vec3 cover = mix(vec3(0.05, 0.034, 0.02), vec3(0.04, 0.075, 0.026), smoothstep(0.3, 0.6, clump));
+  cover *= mix(0.65, 1.3, fine * detail + 0.5 * (1.0 - detail)) * (0.75 + 0.5 * patchy);
+  alb = mix(alb, cover, bed * 0.85);
   // The path is a mown lawn with stripes.
   float stripe = mod(floor((q.y + 100.0) / 1.1), 2.0);
   vec3 lawn = mix(vec3(0.042, 0.105, 0.03), vec3(0.05, 0.12, 0.034), stripe) * (0.9 + 0.2 * csNoise(q * 6.0)) * mix(0.6, 1.3, fine);

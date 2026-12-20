@@ -35,7 +35,7 @@ export default function Effects({ focus = true }) {
       {focus ? <DepthOfField ref={dof} focusDistance={10} focusRange={20} bokehScale={2.4} resolutionScale={0.75} /> : <></>}
       <Bloom ref={bloom} mipmapBlur levels={6} intensity={0.5} luminanceThreshold={1.1} luminanceSmoothing={0.2} radius={0.65} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-      <HueSaturation saturation={0.1} />
+      <HueSaturation saturation={-0.04} />
       <BrightnessContrast contrast={0.06} />
       <Vignette offset={0.3} darkness={0.5} />
       <SMAA />
