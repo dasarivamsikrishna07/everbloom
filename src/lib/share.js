@@ -20,8 +20,11 @@ function fromB64Url(str) {
 }
 
 export function encodeGarden(plants, message) {
-  let msg = new TextEncoder().encode(message || '');
-  if (msg.length > MAX_MSG) msg = msg.slice(0, MAX_MSG);
+  // Trim whole characters until the message fits, so a multi-byte letter or emoji is never cut in half.
+  const enc = new TextEncoder();
+  let chars = Array.from(message || '');
+  let msg = enc.encode(chars.join(''));
+  while (msg.length > MAX_MSG) { chars = chars.slice(0, -1); msg = enc.encode(chars.join('')); }
   const list = plants.slice(0, MAX_PLANTS);
   const buf = new Uint8Array(2 + msg.length + 2 + list.length * 5);
   let o = 0;
@@ -50,7 +53,7 @@ export function decodeGarden(str, speciesCount) {
     let o = 0;
     if (b[o++] !== 1) return null;
     const ml = b[o++];
-    const message = new TextDecoder().decode(b.slice(o, o + ml));
+    const message = new TextDecoder().decode(b.slice(o, o + ml)).replace(/\uFFFD+$/, '');
     o += ml;
     const n = b[o] | (b[o + 1] << 8);
     o += 2;

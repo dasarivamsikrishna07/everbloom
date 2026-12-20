@@ -386,6 +386,8 @@ void main() {
   vec3 head = stemPoint(aBase, stemH, aMeta.y, spike > 0.5 ? 0.5 : 1.0);
   // Far away a head grows a little so it still reads as a flower, not a speck.
   float grow = smoothstep(0.3, 0.75, g) * (1.0 + smoothstep(25.0, 90.0, camD) * 0.8);
+  // A head right against the lens would fill the screen as a blurry blob: let it slip out of view.
+  grow *= smoothstep(0.35, 0.9, distance(head, cameraPosition));
   float open = spike > 0.5 ? 1.0 : mix(0.3, 1.0, fd.r);
   vec3 toCam = normalize(cameraPosition - head);
   vec3 side = cross(vec3(0.0, 1.0, 0.0), toCam);
@@ -490,6 +492,7 @@ export function makeWildFlowers(count, seed = 7) {
   }
   spots.sort((p, q) => p.d - q.d);
   const out = [];
+  const push = (r) => { r.seed = out.length; out.push(r); }; // wild flowers never move, so their order is a stable seed
   for (const { plan, x, z } of spots) {
     if (out.length >= count) break;
     if (SPECIES[plan.s].spike) {
@@ -497,10 +500,10 @@ export function makeWildFlowers(count, seed = 7) {
       for (let k = 0; k < 3 && out.length < count; k++) {
         const ang = rand() * 6.283;
         const r = Math.sqrt(rand()) * 0.12;
-        out.push(flowerRecord(plan.s, plan.v, x + Math.cos(ang) * r, z + Math.sin(ang) * r, rand, null));
+        push(flowerRecord(plan.s, plan.v, x + Math.cos(ang) * r, z + Math.sin(ang) * r, rand, null));
       }
     } else {
-      out.push(flowerRecord(plan.s, plan.v, x, z, rand, null));
+      push(flowerRecord(plan.s, plan.v, x, z, rand, null));
     }
   }
   return out;
@@ -516,15 +519,22 @@ function flowerRecord(s, v, x, z, rand, plantedAt) {
     tilt: rand() * 6.283,
     rot: rand() * 6.283,
     t: plantedAt,
+    seed: 0, // set by the caller; drives every per-flower random choice in buildGeometries
   };
 }
 
+/** A seed from where a flower stands, so digging or adding others never changes how it looks. */
+const spotSeed = (p) => (Math.imul(Math.round(p.x * 1000), 73856093) ^ Math.imul(Math.round(p.z * 1000), 19349663) ^ Math.imul(p.s + 1, 83492791)) >>> 0;
+
 export function plantedRecords(plants) {
-  return plants.map((p, i) => {
-    const rand = mulberry32(Math.round(p.x * 1000) * 31 + Math.round(p.z * 1000) * 17 + i);
-    return flowerRecord(p.s, p.v ?? 0, p.x, p.z, rand, p.t ?? 0);
+  return plants.map((p) => {
+    const seed = spotSeed(p);
+    const r = flowerRecord(p.s, p.v ?? 0, p.x, p.z, mulberry32(seed), p.t ?? 0);
+    r.seed = seed % 1000003;
+    return r;
   });
 }
+const layoutKey = (f) => `${f.s},${f.v},${f.x},${f.z}`;
 
 const linear = (hex) => new Color(hex); // three converts sRGB hex → linear
 const IA = (arr, size) => new InstancedBufferAttribute(arr, size);
@@ -554,7 +564,7 @@ function buildGeometries(flowers) {
     const [, baseHex, tipHex] = sp.variants[f.v] ?? sp.variants[0];
     const ca = linear(baseHex);
     const cb = linear(tipHex);
-    const rand = mulberry32(i * 7919 + f.s * 31 + 1);
+    const rand = mulberry32(f.seed * 7919 + f.s * 31 + 1);
     const nod = sp.faceSun ? 1.05 : 0.18 + rand() * 0.22;
     const put = (yaw, ring, anchorS, kind, shape, open, a, b, style) => {
       aFlower[k] = i;
@@ -645,7 +655,7 @@ function buildGeometries(flowers) {
     const c = linear(sp.center);
     color.set([c.r, c.g, c.b], i * 3);
     center.set([hasPhoto(f.s) ? 0 : sp.centerSize, sp.glow ?? 0, sp.faceSun ? 1 : 0, sp.seeds ? 1 : 0], i * 4);
-    nods[i] = sp.faceSun ? 1.05 : 0.18 + mulberry32(i * 7919 + f.s * 31 + 1)() * 0.22;
+    nods[i] = sp.faceSun ? 1.05 : 0.18 + mulberry32(f.seed * 7919 + f.s * 31 + 1)() * 0.22;
   });
   cg.setAttribute('aColor', IA(color, 3));
   cg.setAttribute('aCenter', IA(center, 4));
@@ -678,7 +688,7 @@ function buildGeometries(flowers) {
   const size = new Float32Array(N);
   flowers.forEach((f, i) => {
     const sp = SPECIES[f.s];
-    const pick = photoFor(f.s, f.v, mulberry32(i * 131 + f.s * 7 + 3));
+    const pick = photoFor(f.s, f.v, mulberry32(f.seed * 131 + f.s * 7 + 3));
     if (!pick) return; // size 0 hides it
     cell.set([pick.cell, pick.w, pick.h, sp.spike ? 1 : sp.glow ? 2 : 0], i * 4);
     tint.set([...pick.tint, pick.mix], i * 4);
@@ -699,13 +709,29 @@ export default function Flowers({ wildCount = 700 }) {
   const plants = useStore((s) => s.plants);
   const visiting = useStore((s) => s.visiting);
   const growMode = useStore((s) => s.growMode);
-  const camera = useThree((s) => s.camera);
 
+  // The wild meadow and the planted flowers are separate sets: planting, watering or digging
+  // only rebuilds the (small) planted set, never the thousands of wild flowers.
   const wild = useMemo(() => makeWildFlowers(wildCount), [wildCount]);
-  const flowers = useMemo(() => [...wild, ...plantedRecords(visiting ? visiting.plants : plants)], [wild, plants, visiting]);
-  env.flowers = flowers; // the constellation lifts its petals from these
+  const list = visiting ? visiting.plants : plants;
+  const planted = useMemo(() => plantedRecords(list), [list]);
+  env.flowers = useMemo(() => [...wild, ...planted], [wild, planted]); // the constellation lifts its petals from these
 
-  const state = useRef({ open: new Float32Array(0), brush: new Float32Array(0), lastChime: 0 });
+  return (
+    <group>
+      <FlowerSet flowers={wild} growMode={growMode} visiting={!!visiting} />
+      {planted.length > 0 && <FlowerSet flowers={planted} growMode={growMode} visiting={!!visiting} />}
+    </group>
+  );
+}
+
+function FlowerSet({ flowers, growMode, visiting }) {
+  const camera = useThree((s) => s.camera);
+  // Geometry depends only on what grows where. Watering changes just the planting time, which
+  // is read every frame, so it doesn't rebuild anything.
+  const layout = useMemo(() => flowers.map(layoutKey).join('|'), [flowers]);
+
+  const state = useRef({ open: new Float32Array(0), brush: new Float32Array(0), keys: [], lastChime: 0 });
   const { pg, pgl, sg, cg, soil, ph, tex } = useMemo(() => {
     const geos = buildGeometries(flowers);
     const H = Math.max(1, Math.ceil(flowers.length / DATA_W));
@@ -713,17 +739,22 @@ export default function Flowers({ wildCount = 700 }) {
     t.minFilter = NearestFilter;
     t.magFilter = NearestFilter;
     t.needsUpdate = true;
-    // Keep openness for flowers that already existed so planting doesn't snap the meadow shut.
-    const prev = state.current.open;
+    // Carry each flower's openness over by where it stands, so planting or digging doesn't
+    // snap the others shut or hand one flower's state to its neighbour.
+    const st = state.current;
+    const prev = new Map(st.keys.map((k, i) => [k, i]));
+    const keys = flowers.map(layoutKey);
     const open = new Float32Array(flowers.length).fill(-1);
-    open.set(prev.subarray(0, Math.min(prev.length, open.length)));
-    state.current.open = open;
-    const prevBrush = state.current.brush;
     const brush = new Float32Array(flowers.length);
-    brush.set(prevBrush.subarray(0, Math.min(prevBrush.length, brush.length)));
-    state.current.brush = brush;
+    keys.forEach((k, i) => {
+      const j = prev.get(k);
+      if (j !== undefined) { open[i] = st.open[j]; brush[i] = st.brush[j]; }
+    });
+    st.open = open;
+    st.brush = brush;
+    st.keys = keys;
     return { ...geos, tex: t };
-  }, [flowers]);
+  }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => { pg.dispose(); pgl.dispose(); sg.dispose(); cg.dispose(); soil.dispose(); ph.dispose(); tex.dispose(); }, [pg, pgl, sg, cg, soil, ph, tex]);
 
@@ -762,7 +793,7 @@ export default function Flowers({ wildCount = 700 }) {
     const dayOpen = smoothstep(-3, 8, env.sunElev);
     const rainClose = 1 - env.weather.rain * 0.4;
     const b = env.brush;
-    const visitingNow = !!visiting;
+    const visitingNow = visiting;
 
     for (let i = 0; i < flowers.length; i++) {
       const f = flowers[i];

@@ -39,6 +39,7 @@ function elevAt(t) {
 }
 
 const lookV = new Vector3();
+const REEL_SKY = { elev: 0, az: 320, moonElev: 33, moonAz: 27 }; // reused every frame
 const ahead = new Vector3();
 
 /** Plays the 20-second cinematic and, when asked, records it. */
@@ -58,12 +59,14 @@ export default function ReelDirector() {
       starsDone: false,
       lastProgress: 0,
       finishing: false,
+      cancelled: false,
     };
     if (ctl) ctl.enabled = false;
     useStore.getState().endStars();
     return () => {
       // Cancelled or finished: put everything back.
       const r = run.current;
+      if (r) r.cancelled = true; // a save still in flight must not download after a stop
       if (r?.rec && !r.finishing) r.rec.cancel();
       env.reelSky = null;
       env.brush.active = false;
@@ -91,7 +94,8 @@ export default function ReelDirector() {
     camera.lookAt(lookV);
     if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
 
-    env.reelSky = { elev: elevAt(t), az: 320, moonElev: 33, moonAz: 27 };
+    REEL_SKY.elev = elevAt(t);
+    env.reelSky = REEL_SKY;
 
     // Wake the flowers just ahead of the camera as it passes.
     ahead.copy(lookV).sub(camera.position).setY(0).normalize().multiplyScalar(2.5).add(camera.position);
@@ -101,7 +105,15 @@ export default function ReelDirector() {
     env.brush.r = 4.5;
 
     if (prevT < 0 && r.t >= 0 && phase === 'recording') {
-      r.rec = startRecording(gl.domElement, useStore.getState().reel.sound ? audio.stream() : null);
+      try {
+        r.rec = startRecording(gl.domElement, useStore.getState().reel.sound ? audio.stream() : null);
+      } catch (e) {
+        // A throw here would stop the render loop, so give up on the video and say why.
+        const store = useStore.getState();
+        store.toast("This browser couldn't record the video. Try Preview, or a recent Chrome or Edge.");
+        store.setReel({ phase: 'idle', progress: 0 });
+        return;
+      }
     }
     if (!r.starsDone && t >= STARS_AT) {
       r.starsDone = true;
@@ -121,9 +133,13 @@ export default function ReelDirector() {
       const store = useStore.getState();
       if (r.rec) {
         r.rec.stop().then(({ blob, ext }) => {
+          if (r.cancelled) return; // stopped during the last moments: don't save
           const name = download(blob, ext);
           store.toast(`Saved ${name}`);
-          store.setReel({ phase: 'idle', progress: 0 });
+        }).catch(() => {
+          store.toast("The video couldn't be saved. Try recording again.");
+        }).finally(() => {
+          if (useStore.getState().reel.phase !== 'idle') store.setReel({ phase: 'idle', progress: 0 });
         });
       } else {
         store.setReel({ phase: 'idle', progress: 0 });

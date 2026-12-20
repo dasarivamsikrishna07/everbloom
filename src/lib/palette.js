@@ -29,6 +29,9 @@ const OVERCAST = new Color('#8f99a8');
 const OVERCAST_NIGHT = new Color('#1c2333');
 
 /** Fills `out` (an object of Colors + numbers) for a given sun elevation and weather. */
+const GREY = new Color();
+const GREY_DIM = new Color();
+
 export function skyPalette(elev, weather, out) {
   let i = 0;
   while (i < CKEYS.length - 2 && elev > CKEYS[i + 1].e) i++;
@@ -39,9 +42,9 @@ export function skyPalette(elev, weather, out) {
 
   const day = smoothstep(-6, 10, elev);
   const cloud = clamp(weather.cloud, 0, 1);
-  const grey = OVERCAST_NIGHT.clone().lerp(OVERCAST, day);
+  const grey = GREY.copy(OVERCAST_NIGHT).lerp(OVERCAST, day); // scratch colours: this runs every frame
   // Clouds: greyer, flatter sky, weaker sun, a little more soft light.
-  out.zen.lerp(grey.clone().multiplyScalar(0.75), cloud * 0.8);
+  out.zen.lerp(GREY_DIM.copy(grey).multiplyScalar(0.75), cloud * 0.8);
   out.hor.lerp(grey, cloud * 0.75);
   out.glow.multiplyScalar(1 - cloud * 0.6);
   out.sun.multiplyScalar(1 - cloud * 0.78 - weather.rain * 0.1);

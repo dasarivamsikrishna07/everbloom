@@ -17,18 +17,28 @@ export function startRecording(canvas, audioStream, fps = 30) {
   const tracks = [...video.getVideoTracks(), ...(audioStream ? audioStream.getAudioTracks() : [])];
   const stream = new MediaStream(tracks);
   const mimeType = TYPES.find((t) => MediaRecorder.isTypeSupported(t)) ?? '';
-  const rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 14_000_000 });
+  let rec;
+  try {
+    rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 14_000_000 });
+  } catch {
+    rec = new MediaRecorder(stream); // some browsers reject the options; let them choose
+  }
   const chunks = [];
   rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   rec.start(250);
   const stopTracks = () => video.getTracks().forEach((t) => t.stop());
   return {
-    stop: () => new Promise((resolve) => {
-      rec.onstop = () => {
+    stop: () => new Promise((resolve, reject) => {
+      const finish = () => {
         stopTracks();
+        if (!chunks.length) { reject(new Error('Nothing was recorded')); return; }
         const type = rec.mimeType || mimeType || 'video/webm';
         resolve({ blob: new Blob(chunks, { type }), ext: type.includes('mp4') ? 'mp4' : 'webm' });
       };
+      rec.onerror = () => { stopTracks(); reject(new Error('Recording failed')); };
+      // If the browser already stopped the recorder, onstop has fired and would never fire again.
+      if (rec.state === 'inactive') { finish(); return; }
+      rec.onstop = finish;
       rec.stop();
     }),
     cancel: () => { rec.onstop = null; if (rec.state !== 'inactive') rec.stop(); stopTracks(); },

@@ -13,6 +13,8 @@ const MOONLIGHT = new Color('#bccbff');
 const tmp = new Color();
 let uiTimer = 0;
 let first = true;
+let moonTimer = 0; // the moon's phase barely moves, so it is worked out once a second
+let moonPhase = 0.5;
 
 function angleLerp(a, b, t) {
   const d = ((b - a + 540) % 360) - 180;
@@ -35,15 +37,14 @@ export default function SkyController() {
       date.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0);
     }
     const sun = sunPosition(date, loc.lat, loc.lon);
-    const moon = moonPosition(date, loc.lat, loc.lon);
+    moonTimer -= dt;
+    if (moonTimer <= 0 || first) { moonTimer = 1; moonPhase = moonPosition(date, loc.lat, loc.lon).phase; }
     let elev = sun.elevDeg;
     let az = sun.azDeg;
-    let mElev = moon.elevDeg;
-    let mAz = moon.azDeg;
-    env.moonPhase = 0.5 + (moon.phase - 0.5) * 0.45;
     // Always hang the moon over the valley, in front of the home view, a little off centre.
-    mElev = 12;
-    mAz = 22;
+    let mElev = 12;
+    let mAz = 22;
+    env.moonPhase = 0.5 + (moonPhase - 0.5) * 0.45;
 
     if (env.reelSky) {
       ({ elev, az, moonElev: mElev, moonAz: mAz } = env.reelSky);
@@ -62,7 +63,7 @@ export default function SkyController() {
 
     // Weather eases toward the chosen state over a couple of seconds.
     const w = s.weather;
-    const wk = first ? 1 : 1 - Math.exp(-dt * 0.6);
+    const wk = first ? 1 : 1 - Math.exp(-dt * 1.3); // about 3 s, so picking Clear clears the fog promptly
     for (const key of ['cloud', 'rain', 'snow', 'fog', 'wind', 'storm']) {
       env.weather[key] = lerp(env.weather[key], w[key] ?? 0, wk);
     }

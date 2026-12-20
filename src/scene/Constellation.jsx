@@ -196,7 +196,7 @@ function heartPoints(n) {
 }
 
 async function layout(run, camera, aspect) {
-  const text = run.text.trim().slice(0, 40);
+  const text = Array.from(run.text.trim()).slice(0, 40).join(''); // by character, so emoji stay whole
   const style = run.style ?? useStore.getState().starStyle ?? { script: true, hearts: true };
   const script = !!style.script;
   try { await document.fonts?.load(fontFor(script)); } catch { /* fall back to system font */ }
@@ -348,7 +348,11 @@ export default function Constellation() {
     if (!built || !run || built.id !== run.id) return;
     const c = clock.current;
     if (c.start == null) {
-      if (!env.reelSky && !env.introDone) return; // wait for the opening flight to land
+      if (!env.reelSky && !env.introDone) { // wait for the opening flight to land, hidden
+        uniforms.uT.value = 0;
+        uniforms.uFade.value = 0;
+        return;
+      }
       c.start = env.time;
       if (!env.reelSky && env.controls) c.savedTarget = env.controls.target.clone();
     }

@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { EffectComposer, Bloom, BrightnessContrast, DepthOfField, HueSaturation, SMAA, Vignette, ToneMapping } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
-import { U } from '../state/env.js';
+import { env, U } from '../state/env.js';
 
 // No MSAA (multisampling={0}): multisampled float render targets come out black on some GPUs.
 // SMAA smooths edges instead, after tone mapping.
@@ -19,6 +19,12 @@ export default function Effects({ focus = true }) {
     if (lm) lm.threshold = 1.1 + U.uDay.value * 2.6;
     const coc = dof.current?.cocMaterial;
     if (!coc || !controls) return;
+    if (env.reelSky) {
+      // The video flies its own path and ends on the message in the stars: keep the whole frame sharp.
+      coc.focusDistance = 40;
+      coc.focusRange = 4000;
+      return;
+    }
     const d = camera.position.distanceTo(controls.target);
     // Sharp from ~0 to about twice the distance to the point you're looking at.
     coc.focusDistance = d * 1.05;

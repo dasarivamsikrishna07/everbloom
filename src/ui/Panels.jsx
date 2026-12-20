@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { radioKeys } from './radioKeys.js';
 import { useStore } from '../state/store.js';
 import { SPECIES } from '../lib/species.js';
 import { gardenLink } from '../lib/share.js';
@@ -22,13 +23,13 @@ function Panel({ title, children, className = '' }) {
 
 function Segmented({ value, options, onChange, label }) {
   return (
-    <div className="segmented" role="radiogroup" aria-label={label}>
+    <div className="segmented" role="radiogroup" onKeyDown={radioKeys} aria-label={label}>
       {options.map((o) => (
         <button
           type="button"
           key={o.value}
           role="radio"
-          aria-checked={value === o.value}
+          aria-checked={value === o.value} tabIndex={(value === o.value) ? 0 : -1}
           className={value === o.value ? 'on' : ''}
           onClick={() => onChange(o.value)}
         >
@@ -73,13 +74,13 @@ export function PlantPanel() {
       />
       {gardenTool === 'plant' && (
         <>
-          <div className="seeds" role="radiogroup" aria-label="Flower">
+          <div className="seeds" role="radiogroup" onKeyDown={radioKeys} aria-label="Flower">
             {SPECIES.map((s, i) => (
               <button
                 type="button"
                 key={s.id}
                 role="radio"
-                aria-checked={species === i}
+                aria-checked={species === i} tabIndex={(species === i) ? 0 : -1}
                 aria-label={s.name}
                 className={`seed${species === i ? ' on' : ''}`}
                 onClick={() => setSpecies(i)}
@@ -91,13 +92,13 @@ export function PlantPanel() {
             ))}
           </div>
           {sp.variants.length > 1 && (
-            <div className="swatches" role="radiogroup" aria-label={`${sp.name} colour`}>
+            <div className="swatches" role="radiogroup" onKeyDown={radioKeys} aria-label={`${sp.name} colour`}>
               {sp.variants.map(([name, base, tip], i) => (
                 <button
                   type="button"
                   key={name}
                   role="radio"
-                  aria-checked={vi === i}
+                  aria-checked={vi === i} tabIndex={(vi === i) ? 0 : -1}
                   className={`swatch${vi === i ? ' on' : ''}`}
                   style={{ background: `radial-gradient(circle at 50% 60%, ${base}, ${tip} 70%)` }}
                   onClick={() => setVariant(species, i)}
@@ -129,8 +130,8 @@ export function PlantPanel() {
           </span>
         ) : (
           <span className="confirm">
-            <button type="button" className="btn ghost" onClick={undo} disabled={!plants.length}>Undo</button>
-            <button type="button" className="btn ghost" onClick={() => setConfirming(true)} disabled={!plants.length}>Clear</button>
+            <button type="button" className="btn ghost" onClick={undo} disabled={!plants.length || !!visiting}>Undo</button>
+            <button type="button" className="btn ghost" onClick={() => setConfirming(true)} disabled={!plants.length || !!visiting}>Clear</button>
           </span>
         )}
       </div>

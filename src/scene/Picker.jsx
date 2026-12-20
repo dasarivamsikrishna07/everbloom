@@ -23,7 +23,8 @@ export default function Picker() {
 
   useEffect(() => {
     const el = gl.domElement;
-    let down = null; // { x, y, button, last: {x,z}, lastWater }
+    let down = null; // { id, x, y, button, last: {x,z}, lastWater, planted, multi }
+    const pointers = new Set(); // every finger or button currently down
 
     const locate = (e) => {
       const rect = el.getBoundingClientRect();
@@ -68,10 +69,10 @@ export default function Picker() {
         if (hit) { env.brush.x = hit.x; env.brush.z = hit.z; env.brush.r = 1.5; }
         return;
       }
-      if (!down || down.button !== 0 || !hit) return;
+      if (!down || down.multi || e.pointerId !== down.id || down.button !== 0 || !hit) return;
       if (tool === 'plant') {
         const d = Math.hypot(hit.x - down.last.x, hit.z - down.last.z);
-        if (d >= SPACING && plantAt(hit, st, true)) down.last = { x: hit.x, z: hit.z };
+        if (d >= SPACING && plantAt(hit, st, true)) { down.last = { x: hit.x, z: hit.z }; down.planted++; }
       } else if (tool === 'water' && env.time - down.lastWater > 0.18) {
         down.lastWater = env.time;
         waterAt(hit, st);
@@ -82,13 +83,25 @@ export default function Picker() {
       const st = useStore.getState();
       st.dismissHint();
       audio.unlock();
-      down = { x: e.clientX, y: e.clientY, button: e.button, last: { x: 1e9, z: 1e9 }, lastWater: -1 };
+      pointers.add(e.pointerId);
+      if (pointers.size > 1) {
+        // A second finger means rotate or zoom, not garden work: take back what the first finger planted.
+        if (down && !down.multi) {
+          for (let i = 0; i < down.planted; i++) st.undoPlant();
+          down.multi = true;
+        }
+        env.brush.active = false;
+        return;
+      }
+      down = { id: e.pointerId, planted: 0, multi: false, x: e.clientX, y: e.clientY, button: e.button, last: { x: 1e9, z: 1e9 }, lastWater: -1 };
       if (st.reel.phase !== 'idle' || e.button !== 0 || !GARDEN_TOOLS.has(st.tool)) return;
       const hit = locate(e);
       if (!hit) return;
       el.setPointerCapture?.(e.pointerId);
       if (st.tool === 'plant') {
-        if (plantAt(hit, st, false)) down.last = { x: hit.x, z: hit.z };
+        if (plantAt(hit, st, false)) { down.last = { x: hit.x, z: hit.z }; down.planted++; }
+      } else if (st.visiting) {
+        st.toast('This is a shared garden. Go back to yours, or keep a copy, to change it.');
       } else if (st.tool === 'water') {
         down.lastWater = env.time;
         const n = waterAt(hit, st);
@@ -101,10 +114,12 @@ export default function Picker() {
 
     const pointerUp = (e) => {
       const st = useStore.getState();
+      pointers.delete(e.pointerId);
+      if (down && e.pointerId !== down.id) return;
       const d = down;
       down = null;
       if (st.tool === 'water') env.brush.active = false;
-      if (!d || st.reel.phase !== 'idle' || st.tool !== 'look') return;
+      if (!d || d.multi || st.reel.phase !== 'idle' || st.tool !== 'look') return;
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 7) return; // a drag to look around
       const hit = locate(e);
       if (hit && e.pointerType !== 'mouse') {
@@ -114,7 +129,11 @@ export default function Picker() {
         setTimeout(() => { env.brush.active = false; }, 900);
       }
     };
-    const leave = () => { env.brush.active = false; env.pointer.hit = false; };
+    // Touch screens fire pointerleave right after every tap, so only a mouse leaving clears the brush.
+    const leave = (e) => {
+      if (e.pointerType === 'mouse') env.brush.active = false;
+      env.pointer.hit = false;
+    };
 
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerdown', pointerDown);

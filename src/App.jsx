@@ -19,7 +19,9 @@ function detectQuality() {
 
 function hasWebGL2() {
   try {
-    return !!document.createElement('canvas').getContext('webgl2');
+    const gl = document.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext(); // hand the test context back to the browser
+    return !!gl;
   } catch {
     return false;
   }
@@ -30,12 +32,21 @@ function useSharedGarden() {
   useEffect(() => {
     let timer;
     const read = () => {
+      clearTimeout(timer);
+      const st = useStore.getState();
       const m = window.location.hash.match(/^#g=([A-Za-z0-9_-]+)$/);
-      if (!m) return;
+      if (!m) {
+        // Back to a plain URL (for example with the browser's Back button) returns to your own garden.
+        if (st.visiting) useStore.setState({ visiting: null });
+        return;
+      }
       const garden = decodeGarden(m[1], SPECIES.length);
-      if (!garden) { useStore.getState().toast("That garden link is damaged, so your own garden is showing."); return; }
-      useStore.getState().visit(garden);
-      if (garden.message) timer = setTimeout(() => useStore.getState().writeInStars(garden.message), 6500);
+      if (!garden) { st.toast("That garden link is damaged, so your own garden is showing."); return; }
+      st.visit(garden);
+      if (garden.message) {
+        // Only play it if they're still looking at this garden when the camera lands.
+        timer = setTimeout(() => { if (useStore.getState().visiting === garden) useStore.getState().writeInStars(garden.message); }, 6500);
+      }
     };
     read();
     window.addEventListener('hashchange', read);

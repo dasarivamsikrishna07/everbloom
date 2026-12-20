@@ -17,7 +17,7 @@ class AudioEngine {
   /** Must be called from a user gesture the first time. */
   start() {
     if (!this.ctx) this.build();
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx.state !== 'running') this.ctx.resume();
     this.enabled = true;
     this.master.gain.setTargetAtTime(0.9, this.ctx.currentTime, 0.4);
   }
@@ -30,11 +30,13 @@ class AudioEngine {
 
   /** Browsers unlock audio only after a gesture; resume if we already exist. */
   unlock() {
-    if (this.ctx && this.ctx.state === 'suspended' && this.enabled) this.ctx.resume();
+    // iOS reports 'interrupted' after calls or app switches, not just 'suspended'.
+    if (this.ctx && this.ctx.state !== 'running' && this.enabled) this.ctx.resume();
   }
 
   stream() {
     if (!this.ctx) this.build();
+    if (this.ctx.state !== 'running') this.ctx.resume();
     return this.dest.stream;
   }
 
@@ -128,7 +130,8 @@ class AudioEngine {
 
   /** Called every frame from the scene; adjusts the ambience a few times a second. */
   update(dt) {
-    if (!this.ctx || !this.enabled) return;
+    // Lightning queues thunder even while muted; drop it so turning sound on can't fire a backlog at once.
+    if (!this.ctx || !this.enabled) { env.thunder.length = 0; return; }
     const now = this.ctx.currentTime;
     const day = env.palette.day;
     const w = env.weather;
@@ -142,6 +145,7 @@ class AudioEngine {
     this.updateTimer -= dt;
     if (this.updateTimer > 0) return;
     this.updateTimer = 0.2;
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); // recover after an iOS interruption
     const gust = Math.sin(env.time * 0.45) * 0.5 + 0.5;
     this.windGain.gain.setTargetAtTime(0.03 + w.wind * 0.16 + gust * w.wind * 0.06, now, 0.5);
     this.windFilter.frequency.setTargetAtTime(280 + gust * 420 + w.wind * 300, now, 0.6);

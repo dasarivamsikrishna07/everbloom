@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { radioKeys } from './radioKeys.js';
 import { useStore } from '../state/store.js';
 import { WEATHER_ORDER, WEATHER_PRESETS } from '../lib/weather.js';
 import { formatClock, guessLocation, sunPosition } from '../lib/sun.js';
@@ -70,6 +71,10 @@ function SkyPanel() {
   const toast = useStore((s) => s.toast);
   const close = useStore((s) => s.closePanel);
   const [locating, setLocating] = useState(false);
+  useTicker(15000);
+  const now = new Date();
+  // In "Right now" mode the slider shows the real clock; dragging it switches to "Pick a time".
+  const shownHour = sky.mode === 'live' ? Math.round((now.getHours() + now.getMinutes() / 60) * 4) / 4 % 24 : sky.hour;
 
   const locate = () => {
     if (!navigator.geolocation) { toast("This browser can't share a location. The sky follows your time zone."); return; }
@@ -96,25 +101,25 @@ function SkyPanel() {
       </header>
       <div className="row">
         <span className="row-label">Time</span>
-        <div className="segmented" role="radiogroup" aria-label="Time of day">
-          <button type="button" role="radio" aria-checked={sky.mode === 'live'} className={sky.mode === 'live' ? 'on' : ''} onClick={() => setSkyMode('live')}>Right now</button>
-          <button type="button" role="radio" aria-checked={sky.mode === 'pick'} className={sky.mode === 'pick' ? 'on' : ''} onClick={() => setSkyMode('pick')}>Pick a time</button>
+        <div className="segmented" role="radiogroup" onKeyDown={radioKeys} aria-label="Time of day">
+          <button type="button" role="radio" aria-checked={sky.mode === 'live'} tabIndex={(sky.mode === 'live') ? 0 : -1} className={sky.mode === 'live' ? 'on' : ''} onClick={() => setSkyMode('live')}>Right now</button>
+          <button type="button" role="radio" aria-checked={sky.mode === 'pick'} tabIndex={(sky.mode === 'pick') ? 0 : -1} className={sky.mode === 'pick' ? 'on' : ''} onClick={() => setSkyMode('pick')}>Pick a time</button>
         </div>
       </div>
       <label className="field slider">
-        <span>{hourLabel(sky.hour)}</span>
-        <input type="range" min={0} max={23.75} step={0.25} value={sky.hour} onChange={(e) => setHour(+e.target.value)} aria-label="Time of day" />
+        <span>{sky.mode === 'live' ? formatClock(now) : hourLabel(sky.hour)}</span>
+        <input type="range" min={0} max={23.75} step={0.25} value={Math.min(23.75, shownHour)} onChange={(e) => setHour(+e.target.value)} aria-label="Time of day" />
       </label>
       <div className="row wrap">
         <span className="row-label">Weather</span>
-        <div className="chips" role="radiogroup" aria-label="Weather">
+        <div className="chips" role="radiogroup" onKeyDown={radioKeys} aria-label="Weather">
           {sky.location && (
-            <button type="button" role="radio" aria-checked={weather.source === 'live'} className={weather.source === 'live' ? 'on' : ''} onClick={wantLive}>Live</button>
+            <button type="button" role="radio" aria-checked={weather.source === 'live'} tabIndex={(weather.source === 'live') ? 0 : -1} className={weather.source === 'live' ? 'on' : ''} onClick={wantLive}>Live</button>
           )}
           {WEATHER_ORDER.map((k) => {
             const on = weather.source === 'manual' && weather.kind === k;
             return (
-              <button type="button" key={k} role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => setWeatherPreset(k)}>
+              <button type="button" key={k} role="radio" aria-checked={on} tabIndex={(on) ? 0 : -1} className={on ? 'on' : ''} onClick={() => setWeatherPreset(k)}>
                 {WEATHER_PRESETS[k].label}
               </button>
             );
@@ -189,12 +194,14 @@ function VisitBanner() {
 function Hint() {
   const dismissed = useStore((s) => s.hintDismissed);
   const dismiss = useStore((s) => s.dismissHint);
+  const panelOpen = useStore((s) => s.panel !== null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const id = setTimeout(() => setReady(true), 5200);
     return () => clearTimeout(id);
   }, []);
-  if (dismissed || !ready) return null;
+  // A panel takes the same space at the bottom, so the tip waits while one is open.
+  if (dismissed || !ready || panelOpen) return null;
   return (
     <div className="hint" role="note">
       <p>Drag to look around. Move over the flowers to wake them, or choose Plant to sow your own.</p>
@@ -218,9 +225,11 @@ export function ReelStatus() {
   const secs = Math.min(REEL_SECONDS, Math.round(reel.progress * REEL_SECONDS));
   const label = reel.phase === 'recording' ? `Recording, ${secs} of ${REEL_SECONDS} seconds` : `Preview, ${secs} of ${REEL_SECONDS} seconds`;
   return (
-    <div className="reel-status" role="status">
+    <div className="reel-status">
       {reel.phase === 'recording' && <span className="rec-dot" aria-hidden />}
-      <span>{label}</span>
+      {/* Screen readers hear only the phase; the seconds tick four times a second and would talk over everything. */}
+      <span className="sr-only" role="status">{reel.phase === 'recording' ? 'Recording the video' : 'Previewing the video'}</span>
+      <span aria-hidden>{label}</span>
       <div className="bar" aria-hidden><i style={{ width: `${reel.progress * 100}%` }} /></div>
       <button type="button" className="btn ghost" onClick={() => setReel({ phase: 'idle', progress: 0 })}>
         {reel.phase === 'recording' ? 'Stop without saving' : 'Stop'}
