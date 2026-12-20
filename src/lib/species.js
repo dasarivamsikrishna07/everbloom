@@ -71,7 +71,7 @@ export const SPECIES = [
     id: 'lily', name: 'Lily', ruffle: 0.35, petals: 6, layers: 1, golden: false, len: 0.2, width: 0.05, pow: 0.9,
     cup: 0.2, roll: 0.3, curl: 1.4, closed: 0.1, open: 1.0, shrink: 0, tighten: 0, closes: false,
     center: '#c98f2c', centerSize: 0.022, stem: [0.55, 0.88], pattern: 1, leaves: 4, leafScale: 0.9, note: 6,
-    variants: [['Pink', '#fff3ee', '#f08aae'], ['Tiger', '#e0661a', '#ffa040'], ['White', '#eef0e6', '#ffffff']],
+    variants: [['Pink', '#fff3ee', '#f08aae'], ['Tiger', '#e0661a', '#ffa040'], ['White', '#eef0e6', '#ffffff'], ['Stargazer', '#c2185b', '#ff7fb5']], // new colours go last: saved gardens and links store the index
   },
   {
     id: 'peony', name: 'Peony', round: true, petals: 7, layers: 6, ruffle: 0.25, golden: true, len: 0.12, width: 0.1, pow: 1.5,

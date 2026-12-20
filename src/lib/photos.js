@@ -20,10 +20,9 @@ export function photoTexture() {
   return texture;
 }
 
-// Cut-outs that don't hold up in the garden: a tulip sliced flat across its base (it reads as a
-// hanging bell once the edge is roughened), one whose petals have collapsed open, and a yellow
-// marigold pompom whose fine ruffles turn to crumpled paper at garden distances.
-const WEAK = new Set(['tulip_red1', 'tulip_red3', 'marigold_yellow']);
+// Cut-outs kept in the atlas but not worn in the garden (none at the moment: the weak ones were
+// replaced with better photographs when the atlas was rebuilt).
+const WEAK = new Set([]);
 
 const bySpecies = {};
 for (const [key, cell] of Object.entries(ATLAS.cells)) {
@@ -40,8 +39,8 @@ for (const [key, cell] of Object.entries(ATLAS.cells)) {
 export const PHOTO_SCALE = { tulip: 0.55, poppy: 0.62, lily: 0.72, daisy: 0.85, cosmos: 0.78, dahlia: 0.85, ranunculus: 0.9, rose: 1, sunflower: 1, peony: 0.85, marigold: 0.9, zinnia: 0.85, moonflower: 0.8 };
 
 // Similar-looking flowers that can lend a photo, with how much worse a match they count as.
-// An orange double zinnia is a far better French marigold than the one yellow pompom recoloured.
-const LOOKALIKE = { ranunculus: [['rose', 0.3], ['peony', 0.3]], zinnia: [['dahlia', 0.3]], marigold: [['zinnia_orange', 0.05]] };
+// A lookalike can name a whole species or one photo by its key (e.g. 'zinnia_orange').
+const LOOKALIKE = { ranunculus: [['rose', 0.3], ['peony', 0.3]], zinnia: [['dahlia', 0.3]] };
 
 // Lavender florets: photographed whorls that texture each bud of the 3D lavender spike.
 export const BUD_CELLS = (bySpecies.lavbud ?? []).map((c) => [c.i, c.w, c.h]);
@@ -61,6 +60,7 @@ const dist = (a, b) => {
  * Picks the photo for a flower: { cell, w, h, tint: [r,g,b], mix }.
  * tint/mix recolour the photo toward the variant when no photo of that colour exists.
  */
+const hsl = { h: 0, s: 0, l: 0 };
 export function photoFor(s, v, rand = Math.random, far = false) {
   const sp = SPECIES[s];
   // From far off a lavender spike is just a purple tuft, so a floret photo stands in.
@@ -76,6 +76,12 @@ export function photoFor(s, v, rand = Math.random, far = false) {
   // Recolouring can't brighten a dark photo convincingly (a dark red turns brown), so
   // photos much darker or lighter than the wanted colour count as poor matches.
   const scored = list.map(({ c, pen }) => ({ c, d: dist(c.meanLin, want) + pen + 0.8 * Math.abs(Math.log(lumOf(c.meanLin) / lumOf(want))) }));
+  // The colour distance can rate two saturated, equally bright colours close even when their
+  // hues differ (an orange lily against a magenta one); such a pick is fully recoloured.
+  const hueOf = (c) => new Color(c.r, c.g, c.b).getHSL(hsl).h;
+  const hw = hueOf(want), sat = new Color(want.r, want.g, want.b).getHSL(hsl).s;
+  const hueOk = (c) => sat < 0.25 || new Color(c.meanLin.r, c.meanLin.g, c.meanLin.b).getHSL(hsl).s < 0.2
+    || Math.min(Math.abs(hueOf(c.meanLin) - hw), 1 - Math.abs(hueOf(c.meanLin) - hw)) < 0.1;
   const min = Math.min(...scored.map((x) => x.d));
   const near = scored.filter((x) => x.d <= min + 0.3);
   // A bed of one photo, even half mirrored, reads as copies: bring in the runner-up if it's close enough to recolour.
@@ -92,7 +98,7 @@ export function photoFor(s, v, rand = Math.random, far = false) {
   // which would leave a flat paper-white shape.
   const k = Math.min(0.5 / Math.max(lum(want), 1e-3), 1) / Math.max(lum(best.meanLin), 0.02);
   const tint = [want.r * k, want.g * k, want.b * k].map((x) => Math.min(x, 6));
-  const mixAmt = bd < 0.3 ? 0 : Math.min(0.92, (bd - 0.3) * 1.6);
+  const mixAmt = !hueOk(best) ? 0.92 : bd < 0.3 ? 0 : Math.min(0.92, (bd - 0.3) * 1.6);
   // Half are mirrored: a free second look for every photo.
   return { cell: best.i, w: rand() < 0.5 ? -best.w : best.w, h: best.h, tint, mix: mixAmt };
 }
