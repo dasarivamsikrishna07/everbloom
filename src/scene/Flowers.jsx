@@ -324,9 +324,19 @@ void main() {
   float g = fd.g;
   float stemH = aMeta.x * grownStem(g);
   vec3 head = stemPoint(aBase, stemH, aMeta.y, 1.0);
+  float bud = aCenter.w > 1.5 ? 1.0 : 0.0;
   float grow = smoothstep(0.3, 0.75, g) * aMeta.z * mix(0.3, 1.0, fd.r) * lodFade(aBase); // tucks away as the head closes
-  float flat_ = aCenter.w > 0.5 ? 0.22 : 0.5;
-  vec3 local = position * vec3(1.0, flat_, 1.0) * aCenter.x + vec3(0.0, 0.008, 0.0);
+  if (bud > 0.5) {
+    // Photographed flowers: a green bud swells on the stem, then gives way as the photo head opens.
+    // A flower that closes for the night folds back into a bud.
+    float young = smoothstep(0.12, 0.4, g) * (1.0 - smoothstep(0.55, 0.8, g));
+    float closed = smoothstep(0.75, 0.9, g) * (1.0 - smoothstep(0.25, 0.65, fd.r));
+    grow = max(young, closed) * aMeta.z * lodFade(aBase);
+  }
+  float flat_ = bud > 0.5 ? 1.7 : aCenter.w > 0.5 ? 0.22 : 0.5;
+  vec3 shapeP = position;
+  if (bud > 0.5) shapeP.xz *= mix(1.0, 0.28, smoothstep(-0.2, 1.0, position.y)) * (1.0 + 0.08 * cos(atan(position.z, position.x) * 5.0)); // pointed, ridged bud
+  vec3 local = shapeP * vec3(1.0, flat_, 1.0) * aCenter.x + vec3(0.0, 0.008 + bud * aCenter.x * 0.9, 0.0);
   vec3 axis = nodAxis(aMeta.w, aCenter.z);
   local = rotAxis(local, axis, aNod);
   vec3 wp = head + local * grow;
@@ -336,7 +346,7 @@ void main() {
   vLocal = position;
   vGlow = aCenter.y;
   vOpen = fd.r;
-  vSeeds = aCenter.w;
+  vSeeds = bud > 0.5 ? 2.0 : aCenter.w;
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
   if (grow < 0.001 || aCenter.x <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
@@ -354,7 +364,13 @@ ${LIGHT}
 ${CLOUD_SHADOW}
 void main() {
   vec3 alb = vC;
-  if (vSeeds > 0.5 && vLocal.y > 0.0) {
+  if (vSeeds > 1.5) {
+    // Bud: green sepals wrapped round, a hint of the petal colour showing at the tip.
+    alb = mix(vec3(0.03, 0.055, 0.02), vec3(0.07, 0.12, 0.04), smoothstep(-1.0, 0.6, vLocal.y));
+    float tip = smoothstep(0.5, 0.95, vLocal.y);
+    alb = mix(alb, vC * 0.7, tip * 0.75);
+    alb *= 0.9 + 0.1 * cos(atan(vLocal.z, vLocal.x) * 5.0);
+  } else if (vSeeds > 0.5 && vLocal.y > 0.0) {
     // Sunflower disc: florets packed in crossing spirals, paler toward the rim.
     vec2 q = vLocal.xz;
     float r = length(q);
@@ -697,7 +713,14 @@ function buildGeometries(flowers) {
     const sp = SPECIES[f.s];
     const c = linear(sp.center);
     color.set([c.r, c.g, c.b], i * 3);
-    center.set([hasPhoto(f.s) ? 0 : sp.centerSize, sp.glow ?? 0, sp.faceSun ? 1 : 0, sp.seeds ? 1 : 0], i * 4);
+    if (hasPhoto(f.s) && !sp.spike) {
+      // A bud (w = 2) tinted at its tip with the flower's own colour.
+      const tipC = linear((sp.variants[f.v] ?? sp.variants[0])[2]);
+      color.set([tipC.r, tipC.g, tipC.b], i * 3);
+      center.set([0.009 + sp.len * 0.05, 0, 0, 2], i * 4);
+    } else {
+      center.set([hasPhoto(f.s) ? 0 : sp.centerSize, sp.glow ?? 0, sp.faceSun ? 1 : 0, sp.seeds ? 1 : 0], i * 4);
+    }
     nods[i] = sp.faceSun ? 1.05 : 0.18 + mulberry32(f.seed * 7919 + f.s * 31 + 1)() * 0.22;
   });
   cg.setAttribute('aColor', IA(color, 3));
